@@ -4,27 +4,34 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tomy privacy policy</title>
-<style>body{max-width:760px;margin:48px auto;padding:0 22px;background:#faf9f5;color:#243b35;font:16px/1.65 system-ui,sans-serif}h1,h2{color:#234b41}a{color:#205d9b}.card{background:#f3eedc;border:1px solid #ded8c0;border-radius:16px;padding:20px}</style>
+<style>@font-face{font-family:Flight;src:url('./fonts/NotoSans-Regular.ttf') format('truetype');font-weight:400;font-display:swap}@font-face{font-family:Flight;src:url('./fonts/NotoSans-Bold.ttf') format('truetype');font-weight:700;font-display:swap}
+body{max-width:760px;margin:48px auto;padding:0 22px;background:#faf9f5;color:#243b35;font:16px/1.65 system-ui,sans-serif}h1,h2{color:#234b41}a{color:#205d9b}.card{background:#f3eedc;border:1px solid #ded8c0;border-radius:16px;padding:20px}
+body{font-family:Flight,Arial,sans-serif;margin:max(24px,env(safe-area-inset-top)) auto max(36px,env(safe-area-inset-bottom));padding:0 max(22px,env(safe-area-inset-left));overflow-wrap:anywhere}h1{font-size:30px;line-height:1.2}h2{font-size:21px}.policy-back{display:inline-flex;align-items:center;min-height:44px;margin:0 0 18px;padding:8px 14px;border-radius:12px;background:#234b41;color:#fff;text-decoration:none}.policy-back:focus-visible{outline:3px solid #d49a20;outline-offset:3px}
+</style>
 </head>
 <body>
+<a class="policy-back" href="./index.html">Back to the sky</a>
 <h1>Tomy privacy policy</h1>
-<p><strong>Effective date:</strong> 10 November 2026</p>
-<div class="card"><p><strong>Developer:</strong> AppLab</p><p><strong>Android package:</strong> com.applab.tomy</p><p><strong>Privacy contact:</strong> <a href="mailto:f0178540@gmail.com">f0178540@gmail.com</a></p></div>
-<h2>About this version</h2>
-<p>This policy covers Tomy Android version 1.1.2, an offline arcade flight game. The game has no account system, advertisements, in-app purchases, analytics SDK or social features.</p>
-<h2>Data collection and sharing</h2>
-<p>Tomy does not collect or transmit personal or sensitive user data to AppLab or to advertising or analytics providers. All game code, fonts and visual resources are bundled with the Android app. Although the app declares Android's Internet permission for its WebView host, the game serves bundled resources under a reserved local asset origin and blocks external requests and navigation.</p>
-<h2>Data kept on your device</h2>
-<p>Tomy stores your best score and sound preference in the app's local WebView storage. These values remain on your device and are not sent to the developer. Touch and keyboard input are used to control the aircraft during play.</p>
+<p><strong>Effective date:</strong> 25 November 2026</p>
+<div class="card"><p><strong>Developer:</strong> AppLab</p><p><strong>Android package:</strong> com.applab.tomy</p><p><strong>Privacy contact:</strong> <span>f0178540@gmail.com</span></p></div>
+<p>This policy covers Android version 1.2.2 and later builds with these features. Older version 1.1.2 remains an offline game without ads or purchases.</p><h2>About this version</h2>
+<p>Tomy is an arcade flying game with a browser preview and an Android edition. Aircraft, rockets, paint and smoke styles can be purchased with coins earned in the game or bought through Google Play. This version has no game account, chat, analytics service operated by AppLab or developer-operated cloud account.</p>
+<h2>Game data and advertising</h2>
+<p>AppLab does not receive your saved flight progress. The browser preview contains no advertising SDK. Android builds that enable advertising use Google Mobile Ads and Google's User Messaging Platform. Optional reward videos can grant game coins, and automatic ads may appear between flights. Ads do not interrupt an active flight.</p>
+<p>The Android Preview build uses Google's official test ads, which do not generate publisher revenue. Production advertising requires a separately configured build. Where required, the production build uses Google's consent flow before requesting ads and provides an Ad privacy choices entry in Flight settings.</p>
+<p>Google's advertising SDK can collect IP addresses (which may be used to estimate approximate location), app and advertising interactions, crash and performance diagnostics, and device or account identifiers for advertising, analytics and fraud prevention. Non-personalized requests do not mean that no data is processed. Google describes its practices at https://policies.google.com/privacy and https://developers.google.com/admob/android/privacy/play-data-disclosure.</p>
+<h2>Optional Google Play purchases</h2><p>The Android edition offers Clear skies (a one-time purchase to remove automatic break ads) and optional 600-coin and 1,800-coin packs. Prices are supplied by Google Play before checkout. Payment details are handled by Google, not AppLab. The app checks signed Google Play purchase receipts, stores purchase tokens and confirmation records locally, and acknowledges or consumes purchases only after the benefit can be saved. Pending or cancelled payments do not unlock items. Clear skies can be restored from the same Play account; consumed coins and local game progress do not automatically sync to another device or survive removal of app data. Optional reward videos remain a separate choice for Clear skies owners.</p><h2>Sharing and updates</h2><p>Sharing opens your chosen app with the message and public Google Play URL. Tomy does not send a post without your action. Store-installed Android editions can offer available Google Play updates; checking an update does not change game progress.</p><h2>Data kept on your device</h2>
+<p>Tomy stores game progress on your device: unlocked levels, your selected flight, best scores, collected-coin records, earned stars, sound, steering sensitivity, flight-guide and optional haptic preferences, pilot XP, rank, spendable earned coins, owned aircraft, rockets, paints and trails, equipped vehicles, portrait or landscape display preference, flight totals, daily mission rewards and records of earned video bonuses. Game progress uses local browser or WebView storage. The Android host also stores the selected orientation and a small journal of SDK-confirmed video rewards so a reward can survive an interrupted app session. Those local game records are not sent to AppLab. Touch, keyboard and optional device motion input are used to control the aircraft during play. Motion samples are processed only on the device and are not saved or uploaded.</p>
 <h2>Permissions and device access</h2>
-<p>The app does not request access to your location, contacts, camera, microphone, photos or files. Its optional game sounds are generated on the device; it does not record audio.</p>
+<p>The app does not request access to your location, contacts, camera, microphone, photos or files. If you choose tilt steering, the browser may ask permission to use device motion sensors. The Android host uses a gravity sensor or accelerometer for this feature, stops listening in the background, and does not use location or compass data. Its optional game sounds are generated on the device; it does not record audio.</p>
 <h2>Retention and deletion</h2>
-<p>Local game settings and scores remain until you clear Tomy's app storage or uninstall the app. Tomy disables Android app-data backup. There is no remote Tomy account or user profile to delete.</p>
+<p>Local progress and settings remain until you clear this site's browser data, clear Tomy's app storage or uninstall the Android app. The Android app disables app-data backup. There is no remote Tomy game account or user profile to delete. Clearing local data resets levels, stars, XP, earned coins, daily missions and cosmetics. This preview does not sync progress between devices.</p>
 <h2>Children</h2>
-<p>Tomy is a general-audience arcade game and is not specifically designed or marketed for children under 13. This version collects no personal data from any player.</p>
+<p>Tomy is a general-audience arcade game and is not specifically designed or marketed for children under 13. The advertising practices described above apply to Android builds with ads enabled. The browser game keeps its progress locally.</p>
 <h2>Google Play and this website</h2>
-<p>Google Play may process installation, review and store activity under Google's own privacy policies. If you contact AppLab by email, your email provider and AppLab receive the message and information you choose to include so that we can respond. This public policy page is hosted by GitHub Pages; hosting requests are governed by GitHub's privacy practices and are separate from the offline game.</p>
+<p>Google Play may process installation, review and store activity under Google's own privacy policies. A web hosting service processes normal page requests, and access to a private preview may require sign-in with that service. This is separate from Tomy's local game progress. If you contact AppLab by email, your email provider and AppLab receive the message and information you choose to include so that we can respond.</p>
 <h2>Changes and contact</h2>
-<p>We will update this page and its effective date if Tomy's data practices change. For privacy questions, contact <a href="mailto:f0178540@gmail.com">f0178540@gmail.com</a>.</p>
+<p>We will update this page and its effective date if Tomy's data practices change. For privacy questions, contact <span>f0178540@gmail.com</span>.</p>
 </body>
 </html>
+
