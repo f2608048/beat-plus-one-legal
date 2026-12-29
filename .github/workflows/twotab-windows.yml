@@ -1,0 +1,21 @@
+name: TwoTabDJ Windows verification
+on:
+  push:
+    branches: [twotab-dj-windows-build]
+    paths: ['.github/workflows/twotab-windows.yml', 'twotab-windows/**']
+permissions:
+  contents: read
+jobs:
+  environment:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - name: Verify Windows development environment
+        shell: pwsh
+        run: |
+          dotnet --list-sdks
+          Write-Output "Interactive: $([Environment]::UserInteractive)"
+          Get-Service Audiosrv | Select-Object Name,Status
+          $edge = "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application"
+          Write-Output "WebView2 runtime present: $(Test-Path $edge)"
+          if (Test-Path $edge) { Get-ChildItem $edge -Directory | Select-Object Name }
