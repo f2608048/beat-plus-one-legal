@@ -6,16 +6,49 @@ on:
 permissions:
   contents: read
 jobs:
-  environment:
+  build-test:
     runs-on: windows-2022
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
-      - name: Verify Windows development environment
+      - uses: actions/checkout@v4
+      - name: Prepare Microsoft WebView2
         shell: pwsh
         run: |
-          dotnet --list-sdks
-          Write-Output "Interactive: $([Environment]::UserInteractive)"
-          Get-Service Audiosrv | Select-Object Name,Status
-          $edge = "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application"
-          Write-Output "WebView2 runtime present: $(Test-Path $edge)"
-          if (Test-Path $edge) { Get-ChildItem $edge -Directory | Select-Object Name }
+          Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile twotab-windows/MicrosoftEdgeWebview2Setup.exe
+          $signature = Get-AuthenticodeSignature twotab-windows/MicrosoftEdgeWebview2Setup.exe
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw 'Invalid WebView2 bootstrapper signature' }
+          $p = Start-Process twotab-windows/MicrosoftEdgeWebview2Setup.exe -ArgumentList '/silent /install' -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); throw 'WebView2 runtime installation timeout' }
+          Start-Service Audiosrv
+      - name: Build self-contained executable
+        shell: pwsh
+        run: |
+          dotnet publish twotab-windows/TwoTabDJ.csproj -c Release -o publish
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem publish | Select-Object Name,Length
+      - name: Verify real YouTube A to B and B to A
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory evidence -Force
+          $out = Join-Path $PWD 'evidence'
+          $p = Start-Process publish/TwoTabDJ.exe -ArgumentList @('--self-test', $out) -PassThru
+          if (-not $p.WaitForExit(480000)) { $p.Kill(); throw 'Application test timeout' }
+          Get-Content evidence/result.json -ErrorAction SilentlyContinue
+          Get-Content evidence/startup-error.txt -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw "Real YouTube test failed: $($p.ExitCode)" }
+      - name: Save verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TwoTabDJ-verification
+          path: |
+            evidence/*.json
+            evidence/*.txt
+            evidence/*.png
+          retention-days: 3
+      - name: Save verified Windows program
+        uses: actions/upload-artifact@v4
+        with:
+          name: TwoTabDJ-Windows
+          path: publish/TwoTabDJ.exe
+          retention-days: 7
