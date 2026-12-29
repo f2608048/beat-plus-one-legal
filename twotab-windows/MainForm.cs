@@ -48,6 +48,8 @@ public sealed class MainForm : Form
     public readonly Deck[] Decks = [new(),new()];
     public int Active = -1;
     public int Completed;
+    public int OverlapTicks;
+    public readonly List<double> CueHistory = [];
     public bool Auto = true;
     public bool Busy;
     public string Stage = "idle";
@@ -69,10 +71,11 @@ public sealed class MainForm : Form
     public MainForm()
     {
         Text = "TwoTabDJ — dve YouTube kartice";
-        Width = 1360; Height = 850; MinimumSize = new Size(1000,650);
+        Width = 1360; Height = 850; MinimumSize = new Size(900,600);
+        WindowState = FormWindowState.Maximized;
         BackColor = Color.FromArgb(22,23,29); ForeColor = Color.White;
         Font = new Font("Segoe UI", 10);
-        var bar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 58, Padding = new Padding(10), WrapContents = false };
+        var bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(10), WrapContents = true };
         var name = new Label { Text = "TwoTabDJ", AutoSize = true, Font = new Font("Segoe UI",17,FontStyle.Bold), Margin = new Padding(3,2,20,3) };
         var next = new Button { Text = "Prelaz sada", Width = 125, Height = 38 };
         var cancel = new Button { Text = "Otkaži prelaz", Width = 125, Height = 38 };
@@ -140,7 +143,7 @@ public sealed class MainForm : Form
                 d.View.CoreWebView2.Settings.AreBrowserAcceleratorKeysEnabled=false;
                 d.View.CoreWebView2.NavigationStarting+=(_,e)=>{d.Navigating=true;d.Epoch++;d.PauseSince=0;d.State=new();};
                 d.View.CoreWebView2.NavigationCompleted+=(_,e)=>{d.Navigating=false;if(!e.IsSuccess)status.Text="Stranica nije učitana. Proveri internet i ponovo otvori video.";};
-                d.View.CoreWebView2.NewWindowRequested+=(_,e)=>{e.Handled=true;if(Uri.TryCreate(e.Uri,UriKind.Absolute,out var u)&&u.Scheme=="https"&&u.Host.EndsWith("youtube.com"))d.View.CoreWebView2.Navigate(e.Uri);};
+                d.View.CoreWebView2.NewWindowRequested+=(_,e)=>{e.Handled=true;if(Uri.TryCreate(e.Uri,UriKind.Absolute,out var u)&&u.Scheme=="https"&&(u.Host=="youtube.com"||u.Host.EndsWith(".youtube.com")))d.View.CoreWebView2.Navigate(e.Uri);};
                 d.View.CoreWebView2.PermissionRequested+=(_,e)=>e.State=CoreWebView2PermissionState.Deny;
                 d.View.CoreWebView2.ProcessFailed+=(_,e)=>{Auto=false;LastFailure="YouTube pregledač je prekinut: "+e.ProcessFailedKind;status.Text=LastFailure;};
                 await d.View.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(Program.Resource("bridge.js"));
@@ -202,6 +205,7 @@ public sealed class MainForm : Form
                 else armedAt=0;
             }
             DrawStatus();
+            if(Stage=="fading"&&Decks.All(d=>d.Gain>.05&&d.Gain<.95&&!d.State.Paused&&d.View.CoreWebView2.IsDocumentPlayingAudio))OverlapTicks++;
             if(Program.TestMode&&Now-lastEvidence>400)
             {
                 lastEvidence=Now; Evidence.Add(new{ms=Now,active=Active,stage=Stage,completed=Completed,decks=Decks.Select(d=>new{d.State.Id,d.State.Time,d.State.Paused,d.State.Volume,d.Gain,audio=d.View.CoreWebView2.IsDocumentPlayingAudio,d.Navigating}).ToArray()});
@@ -218,6 +222,7 @@ public sealed class MainForm : Form
     {
         if(Stage!="idle"||Active<0||!Ready(1-Active))return;
         incoming=1-Active;cue=Decks[incoming].State.Time;nextKey=Decks[incoming].Key;phaseAt=Now;Stage="starting";
+        CueHistory.Add(cue);
         await SetGain(incoming,0);await Command(incoming,"play()");
     }
     async Task AdvanceTransition()
@@ -260,6 +265,7 @@ public sealed class MainForm : Form
         if(Stage!="idle")status.Text=Stage=="starting"?"Pokrećem sledeću — čekam reprodukciju…":"Prelaz je u toku…";
         else if(Active<0)status.Text="Pusti prvi video. U drugoj kartici pronađi sledeći, namesti početak i pauziraj.";
         else if(armedAt>0)status.Text=mode.SelectedIndex==1?"Sledeća je spremna. Prelaz pred kraj trenutne.":$"Sledeća je spremna. Tražim trenutak za prelaz — najviše {Math.Max(0,35-(Now-armedAt)/1000)} s.";
+        else if(LastFailure.Length>0)status.Text=LastFailure;
         else status.Text=Auto?"AUTO radi. Na neaktivnoj kartici otvori sledeću pesmu, namesti početak i pauziraj.":"Automatika je isključena. Dugme „Prelaz sada“ ostaje dostupno.";
     }
 }

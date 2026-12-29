@@ -23,15 +23,23 @@ static class SelfTest
         try
         {
             f.Auto=false;
-            const string url="https://www.youtube.com/watch?v=jNQXAC9IVRw";
+            string url="https://www.youtube.com/watch?v=jNQXAC9IVRw";
+            if(Program.LocalTest)
+            {
+                var folder=Path.Combine(Program.TestPath,"fixtures");Directory.CreateDirectory(folder);
+                CreateNoise(Path.Combine(folder,"test.wav"));
+                File.WriteAllText(Path.Combine(folder,"watch.html"),"<!doctype html><html><title>TwoTabDJ local controller test</title><body style='background:#15151b;color:white;font:22px sans-serif'><h1>LOCAL TEST — NOT YOUTUBE</h1><p>Non-musical calibration noise</p><video controls src='test.wav' preload='auto' style='width:100%'></video></body></html>");
+                foreach(var d in f.Decks)d.View.CoreWebView2.SetVirtualHostNameToFolderMapping("twotab.test",folder,CoreWebView2HostResourceAccessKind.DenyCors);
+                url="https://twotab.test/watch.html?v=local-test";
+            }
             // Non-musical spoken video. No music, audio files or video downloads are used.
             f.Decks[0].View.CoreWebView2.Navigate(url);
-            await Wait(()=>f.Decks[0].State.Usable,150,"Real YouTube video A loaded");
+            await Wait(()=>f.Decks[0].State.Usable,150,"Video A loaded");
             await f.Command(0,"pause()");
             f.Decks[1].View.CoreWebView2.Navigate(url);
-            await Wait(()=>f.Decks[1].State.Usable,150,"Real YouTube video B loaded");
+            await Wait(()=>f.Decks[1].State.Usable,150,"Video B loaded");
             await f.Command(1,"pause()");await f.Command(1,"seek(2)");
-            await Wait(()=>f.Ready(1),20,"Paused cue B becomes ready");
+            await Wait(()=>f.Ready(1)&&Math.Abs(f.Decks[1].State.Time-2)<.1,20,"Paused cue B becomes ready at 2 seconds");
             await f.Command(0,"seek(0)");await f.Command(0,"play()");
             await Wait(()=>f.Active==0 && f.Decks[0].AudioTicks>2,20,"A produces browser audio");
             f.Auto=true;
@@ -40,17 +48,21 @@ static class SelfTest
             Assert(f.Active==1,"B is active after transition");
             Assert(f.Decks[0].State.Paused&&f.Decks[0].Gain==0,"A paused and silent after transition");
             Assert(f.Decks[1].State.Time>2&&f.Decks[1].AudioTicks>2,"B plays from paused cue with browser audio");
+            Assert(f.CueHistory.Count==1&&Math.Abs(f.CueHistory[0]-2)<.1,"First transition starts at exact paused cue");
+            Assert(f.OverlapTicks>2,"Both browser audio outputs overlap during volume fade");
             Assert(!f.Ready(0),"Consumed A does not automatically re-arm");
             await f.Command(1,"pause()");
+            int previousEpoch=f.Decks[0].Epoch;
             f.Decks[0].View.CoreWebView2.Navigate(url+"&t=3s");
-            await Wait(()=>!f.Decks[0].Navigating&&f.Decks[0].State.Usable,150,"Replacement on inactive A loads");
+            await Wait(()=>f.Decks[0].Epoch>previousEpoch&&!f.Decks[0].Navigating&&f.Decks[0].State.Usable,150,"Replacement on inactive A loads");
             await f.Command(0,"pause()");await f.Command(0,"seek(3)");
-            await Wait(()=>f.Ready(0),20,"New paused A becomes ready");
+            await Wait(()=>f.Ready(0)&&Math.Abs(f.Decks[0].State.Time-3)<.1,20,"New paused A becomes ready at 3 seconds");
             await f.Command(1,"seek(0)");await f.Command(1,"play()");
             await Wait(()=>f.Completed==2,45,"Automatic B to A transition completed");
             await Task.Delay(400);
             Assert(f.Active==0&&f.Decks[1].State.Paused&&f.Decks[1].Gain==0,"B paused and silent; A active");
             Assert(f.Decks[0].State.Time>3,"A resumes from new paused cue");
+            Assert(f.CueHistory.Count==2&&Math.Abs(f.CueHistory[1]-3)<.1,"Second transition starts at exact paused cue");
             Assert(f.LastFailure=="","No controller failure");
             result="PASS";code=0;
         }
@@ -70,9 +82,17 @@ static class SelfTest
                 }catch(Exception e){File.WriteAllText(Path.Combine(Program.TestPath,$"capture-error-{i}.txt"),e.Message);}
             }
             try{using var image=new Bitmap(f.Width,f.Height);using(var g=Graphics.FromImage(image))g.CopyFromScreen(f.Location,Point.Empty,image.Size);image.Save(Path.Combine(Program.TestPath,"program.png"),ImageFormat.Png);}catch{}
-            File.WriteAllText(Path.Combine(Program.TestPath,"result.json"),JsonSerializer.Serialize(new{result,error,checks,completed=f.Completed,controllerFailure=f.LastFailure,os=Environment.OSVersion.ToString(),runtime=CoreWebView2Environment.GetAvailableBrowserVersionString()},new JsonSerializerOptions{WriteIndented=true}));
+            File.WriteAllText(Path.Combine(Program.TestPath,"result.json"),JsonSerializer.Serialize(new{result,scope=Program.LocalTest?"LOCAL WINDOWS CONTROLLER ONLY":"REAL YOUTUBE",error,checks,completed=f.Completed,controllerFailure=f.LastFailure,os=Environment.OSVersion.ToString(),runtime=CoreWebView2Environment.GetAvailableBrowserVersionString()},new JsonSerializerOptions{WriteIndented=true}));
             File.WriteAllText(Path.Combine(Program.TestPath,"transition-evidence.json"),JsonSerializer.Serialize(f.Evidence));
             Environment.Exit(code);
         }
+    }
+    static void CreateNoise(string path)
+    {
+        const int rate=44100, count=rate*20;
+        using var stream=File.Create(path);using var writer=new BinaryWriter(stream);
+        writer.Write(System.Text.Encoding.ASCII.GetBytes("RIFF"));writer.Write(36+count*2);writer.Write(System.Text.Encoding.ASCII.GetBytes("WAVEfmt "));
+        writer.Write(16);writer.Write((short)1);writer.Write((short)1);writer.Write(rate);writer.Write(rate*2);writer.Write((short)2);writer.Write((short)16);writer.Write(System.Text.Encoding.ASCII.GetBytes("data"));writer.Write(count*2);
+        var random=new Random(418);for(int i=0;i<count;i++)writer.Write((short)random.Next(-1800,1801));
     }
 }

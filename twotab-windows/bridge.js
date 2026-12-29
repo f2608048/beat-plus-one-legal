@@ -35,7 +35,7 @@
   }
   function state() {
     const v = video(), key = new URL(location.href).searchParams.get('v') || '';
-    if (key !== id) { id = key; revision++; resetAnalysis(); }
+    if (key !== id) { id = key; revision++; error = ''; resetAnalysis(); }
     if (!v) return {id, revision, pending, hasVideo:false};
     apply(); sample(v);
     return { id, revision, pending, hasVideo:true,

@@ -7,11 +7,13 @@ static class Program
 {
     public static readonly string Data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TwoTabDJ");
     public static bool TestMode;
+    public static bool LocalTest;
     public static string TestPath = "";
     [STAThread]
     static void Main(string[] args)
     {
-        TestMode = args.Contains("--self-test");
+        LocalTest = args.Contains("--self-test-local");
+        TestMode = LocalTest || args.Contains("--self-test");
         TestPath = TestMode ? Path.GetFullPath(args.Last()) : Data;
         Directory.CreateDirectory(TestPath);
         Directory.CreateDirectory(Data);

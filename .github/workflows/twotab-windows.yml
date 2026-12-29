@@ -1,4 +1,4 @@
-name: TwoTabDJ Windows verification
+name: TwoTabDJ Windows controller verification
 on:
   push:
     branches: [twotab-dj-windows-build]
@@ -26,7 +26,19 @@ jobs:
           dotnet publish twotab-windows/TwoTabDJ.csproj -c Release -o publish
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-ChildItem publish | Select-Object Name,Length
+      - name: Verify Windows controller with local non-musical test signals
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory evidence/local -Force
+          $out = Join-Path $PWD 'evidence/local'
+          $p = Start-Process publish/TwoTabDJ.exe -ArgumentList @('--self-test-local', $out) -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); throw 'Local controller test timeout' }
+          Get-Content evidence/local/result.json -ErrorAction SilentlyContinue
+          Get-Content evidence/local/startup-error.txt -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw 'Local Windows controller test failed' }
+      # Previous real test reached a YouTube sign-in gate; requires an authenticated test environment.
       - name: Verify real YouTube A to B and B to A
+        if: false
         shell: pwsh
         run: |
           New-Item -ItemType Directory evidence -Force
@@ -45,10 +57,13 @@ jobs:
             evidence/*.json
             evidence/*.txt
             evidence/*.png
+            evidence/local/*.json
+            evidence/local/*.txt
+            evidence/local/*.png
           retention-days: 3
-      - name: Save verified Windows program
+      - name: Save Windows candidate (YouTube verification blocked)
         uses: actions/upload-artifact@v4
         with:
-          name: TwoTabDJ-Windows
+          name: TwoTabDJ-candidate-YOUTUBE-NOT-VERIFIED
           path: publish/TwoTabDJ.exe
           retention-days: 7
