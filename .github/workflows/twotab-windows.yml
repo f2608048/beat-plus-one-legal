@@ -1,4 +1,4 @@
-name: TwoTabDJ Windows controller verification
+name: TwoTabDJ Windows and YouTube verification
 on:
   push:
     branches: [twotab-dj-windows-build]
@@ -27,6 +27,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-ChildItem publish | Select-Object Name,Length
       - name: Verify Windows controller with local non-musical test signals
+        id: local
         shell: pwsh
         run: |
           New-Item -ItemType Directory evidence/local -Force
@@ -36,9 +37,8 @@ jobs:
           Get-Content evidence/local/result.json -ErrorAction SilentlyContinue
           Get-Content evidence/local/startup-error.txt -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { throw 'Local Windows controller test failed' }
-      # Previous real test reached a YouTube sign-in gate; requires an authenticated test environment.
+      # One diagnostic check on a different non-musical public clip; stop immediately at an authentication gate.
       - name: Verify real YouTube A to B and B to A
-        if: false
         shell: pwsh
         run: |
           New-Item -ItemType Directory evidence -Force
@@ -61,7 +61,8 @@ jobs:
             evidence/local/*.txt
             evidence/local/*.png
           retention-days: 3
-      - name: Save Windows candidate (YouTube verification blocked)
+      - name: Save Windows candidate (not a verified release)
+        if: always() && steps.local.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: TwoTabDJ-candidate-YOUTUBE-NOT-VERIFIED

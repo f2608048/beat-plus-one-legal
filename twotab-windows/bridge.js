@@ -44,6 +44,7 @@
       duration:Number.isFinite(v.duration) ? v.duration : 0, ready:v.readyState,
       ad:!!document.querySelector('.ad-showing,.ad-interrupting'),
       error:v.error?.message || error, volume:v.volume,
+      blockReason:v.readyState===0 && /sign in to confirm you.re not a bot/i.test(document.body?.innerText || '') ? 'YouTube requires sign-in to confirm you are not a bot' : '',
       analysis:!!analysis && ctx.state === 'running' && lastSound > Date.now()-4000,
       rms, dip:average>.012 && rms<average*.55,
       quiet:rms<.006 && lastSound>Date.now()-2500 };

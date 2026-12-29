@@ -7,10 +7,15 @@ namespace TwoTabDJ;
 static class SelfTest
 {
     static readonly List<string> checks=[];
+    static MainForm? current;
     static async Task Wait(Func<bool> predicate,int seconds,string description)
     {
         var limit=MainForm.Now+seconds*1000;
-        while(MainForm.Now<limit){if(predicate()){checks.Add(description);return;}await Task.Delay(150);}
+        while(MainForm.Now<limit)
+        {
+            if(!Program.LocalTest&&current?.Decks.Any(d=>d.State.BlockReason.Length>0)==true)throw new Exception("YOUTUBE AUTHENTICATION REQUIRED: "+current.Decks.First(d=>d.State.BlockReason.Length>0).State.BlockReason);
+            if(predicate()){checks.Add(description);return;}await Task.Delay(150);
+        }
         throw new Exception("TIMEOUT: "+description);
     }
     static void Assert(bool condition,string description)
@@ -22,8 +27,9 @@ static class SelfTest
         string result="FAIL",error="";int code=1;
         try
         {
+            current=f;
             f.Auto=false;
-            string url="https://www.youtube.com/watch?v=jNQXAC9IVRw";
+            string url="https://www.youtube.com/watch?v=txqiwrbYGrs";
             if(Program.LocalTest)
             {
                 var folder=Path.Combine(Program.TestPath,"fixtures");Directory.CreateDirectory(folder);

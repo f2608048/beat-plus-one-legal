@@ -10,6 +10,7 @@ public sealed class MediaState
     public string Id { get; set; } = "";
     public string Title { get; set; } = "";
     public string Error { get; set; } = "";
+    public string BlockReason { get; set; } = "";
     public bool HasVideo { get; set; }
     public bool Paused { get; set; } = true;
     public bool Ended { get; set; }
@@ -24,7 +25,7 @@ public sealed class MediaState
     public bool Analysis { get; set; }
     public bool Quiet { get; set; }
     public bool Dip { get; set; }
-    public bool Usable => HasVideo && Id.Length > 0 && !Pending && !Seeking && !Ad && Error.Length == 0 && Duration > 2 && Ready >= 2;
+    public bool Usable => HasVideo && Id.Length > 0 && !Pending && !Seeking && !Ad && Error.Length == 0 && BlockReason.Length == 0 && Duration > 2 && Ready >= 2;
 }
 
 public sealed class Deck
@@ -262,7 +263,8 @@ public sealed class MainForm : Form
             d.Label.Text=$"{(i==0?"A":"B")}  ·  {label}  ·  {d.State.Title}";
             d.Label.BackColor=i==Active?Color.FromArgb(16,100,70):Color.FromArgb(37,40,49);
         }
-        if(Stage!="idle")status.Text=Stage=="starting"?"Pokrećem sledeću — čekam reprodukciju…":"Prelaz je u toku…";
+        if(Decks.Any(d=>d.State.BlockReason.Length>0))status.Text="YouTube zahteva prijavu. Prijavi se dugmetom „Sign in“ unutar kartice.";
+        else if(Stage!="idle")status.Text=Stage=="starting"?"Pokrećem sledeću — čekam reprodukciju…":"Prelaz je u toku…";
         else if(Active<0)status.Text="Pusti prvi video. U drugoj kartici pronađi sledeći, namesti početak i pauziraj.";
         else if(armedAt>0)status.Text=mode.SelectedIndex==1?"Sledeća je spremna. Prelaz pred kraj trenutne.":$"Sledeća je spremna. Tražim trenutak za prelaz — najviše {Math.Max(0,35-(Now-armedAt)/1000)} s.";
         else if(LastFailure.Length>0)status.Text=LastFailure;
