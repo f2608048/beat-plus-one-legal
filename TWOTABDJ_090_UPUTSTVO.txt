@@ -1,0 +1,25 @@
+TwoTabDJ Studio 0.9.0
+
+POKRETANJE
+Preuzmi EXE na Windows računar i pokreni ga. Koristi instalirani Chrome ili Edge. Ne traži ekstenziju, Developer Mode, Python niti zasebno preuzimanje modela. EXE nije digitalno potpisan. Ovo je razvojna verzija sa navedenim granicama, a ne zamena za kompletan profesionalni DJ paket.
+
+YOUTUBE / AUTO DJ
+Program otvara svoj pult i dve Chrome/Edge kartice. Pripremi oba snimka, sačekaj reklame, ostavi jednu pesmu da svira i drugu pauziraj na željenom početku. AUTO DJ postaje dostupan kada su uslovi za prelaz ispunjeni. Otvori ga i pritisni POČNI. Samo otvaranje programa ne aktivira automatiku. Nema ograničenja 2:30. Ručna komanda prekida automatiku. Nakon uspešnog prelaza, novu pesmu pripremaš u oslobođenoj kartici.
+
+LOKALNI FAJLOVI
+FAJLOVI / DJ otvara dodatni panel za A i B. Otvori fajl u željenom kanalu. Podržani su provereni primeri WAV, MP3, FLAC, M4A, AAC, OGG, Opus, WebM i MP4; podrška zavisi i od kodeka u fajlu. Zaštićeni DRM fajlovi nisu podržani. Za povratak na YouTube otvori YouTube u odgovarajućoj kartici programa.
+
+ANALIZA
+Analiziraj ceo fajl obrađuje kompletan dekodirani lokalni zapis i prikazuje njegov talas, procenu tempa i tonaliteta. Ne pušta pesmu niti pomera poziciju. Tempo/tonalitet su procene; program ne prepoznaje pouzdano strofe, refrene, tekst ili savršeni prelaz za svaku pesmu. Puna obrada ograničena je na fajlove do 30 minuta radi memorije; obična reprodukcija dužih fajlova ostaje dostupna.
+
+VOKALI
+Razdvoji vokal pokreće ugrađeni Spleeter model na računaru. Sačekaj poruku da su vokal i instrumental spremni. Dugmad Original, Vokal i Instrumental biraju šta kanal reprodukuje. Otvori folder izdvojenih kanala prikazuje dva stvarna WAV fajla. Obrada traje i može ostaviti čujne ostatke drugih zvukova. Rezultat zavisi od snimka; nije studijski original vokala.
+
+SCRATCH
+Drži površinu SCRATCH i pomeraj miš ulevo/udesno za reprodukciju PCM zvuka unazad/unapred. Po puštanju nastavlja sa nove pozicije ako je prethodno svirao. Ako je bio pauziran, ostaje pauziran. To je digitalni scratch mišem; podrška za DVS vinil ili profesionalni jog/HID nije ugrađena.
+
+SAČUVANE FUNKCIJE
+Ručni pult, CUE/hot cue, petlje, tempo, SYNC, mikser, EQ/filter/echo/reverb, AUDIO / MIDI, izbor izlaza, preslušavanje i ručno pokretanje WAV snimanja ostaju dostupni. Fizički MIDI kontroler i odvojene slušalice nisu provereni na konkretnom hardveru korisnika.
+
+GRANICE YOUTUBE-A
+Nove funkcije za celu pesmu, vokale i scratch koriste lokalne fajlove koje korisnik izabere. Ne preuzimaju, ne razdvajaju i ne baferuju celu pesmu sa YouTube-a. Dostupnost videa, reklame, prijava, baferovanje i mreža mogu sprečiti prelaz. Ne postoji garancija neprekidnog rada sa svim YouTube snimcima.

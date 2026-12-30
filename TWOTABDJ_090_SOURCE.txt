@@ -1,0 +1,13 @@
+TwoTabDJ Studio 0.9.0 — izvorni projekat
+
+Izvor EXE-a: commit 43ac4f83982069e99bb18a5b0be08f0a3b8f9155
+Repo: https://github.com/f2608048/beat-plus-one-legal
+Grana: twotab-dj-windows-build
+
+Sadržaj twotab-windows je izvorni kod ove verzije. Njegov README ima istorijske odeljke; najnoviji opis je TEST_BUILD_NOTES.md i priloženo TWOTABDJ_090_UPUTSTVO.txt.
+
+Za samu upotrebu programa potreban je samo EXE i instalirani Chrome/Edge. Ovaj ZIP služi kao rezervna kopija i za razvoj, nije instalacioni paket.
+
+Za ponovnu izgradnju potreban je Windows x64, .NET SDK iz global.json, Python 3.12 i pristup izvorima paketa/modela. Tačne komande, verzije i svi testovi su u .github/workflows/twotab-windows.yml. build_stems.py preuzima samo dve težine modela iz fiksirane revizije, pakuje licence i radni program; zatim dotnet publish ugrađuje sve u EXE. Modeli nisu duplirani u ovom izvornom ZIP-u. Nema pesama, naloga, lozinki, kolačića niti korisničkog browser profila.
+
+Staru neaktivnu kopiju twotab-windows/workflow.yml namerno ne uključujemo. Važeći postupak je .github/workflows/twotab-windows.yml.

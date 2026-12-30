@@ -1,0 +1,1 @@
+{"status": "complete", "model": "Spleeter 2-stems (Deezer), sherpa-onnx CPU", "rate": 44100, "elapsed": 0.5, "stems": [{"stem": "vocals", "samples": 484352, "rms": 0.47009608149528503}, {"stem": "instrumental", "samples": 484352, "rms": 0.4515800476074219}]}
