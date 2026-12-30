@@ -1,11 +1,18 @@
-# TwoTabDJ for Windows
+# TwoTabDJ 0.3.0 — Windows / normal Chrome or Edge
 
-Standalone WinForms application containing two ordinary YouTube views. No Chrome extension, Developer Mode, music download or separate .NET installation is required.
+This version replaces WebView2 with a regular installed Chrome (or Edge) browser. The executable creates an isolated, persistent TwoTabDJ browser profile and opens exactly two managed tabs. It does not attach to the user's existing browser profile, copy cookies, install extensions, or require Developer Mode.
 
-Open one video and play it. In the other view choose the next video, seek to the desired cue and pause. A new paused video becomes ready after 1.2 seconds. Automatic mode seeks an observed low-energy moment after 6 seconds, or transitions within 35 seconds; end mode waits until the last 18 seconds. When live analysis is unavailable the controller uses the timing fallback. This is not full-track structure recognition or beat matching.
+The small Windows control panel has A/B tab buttons, search/link fields, automatic mode, transition-now, cancellation, transition duration and a YouTube sign-in button. Searching and choosing videos can also be done directly in the two ordinary YouTube tabs. Play the first video. In the other tab select the next video, seek and pause. New paused videos become ready; consumed outgoing videos do not automatically re-arm.
 
-The current video remains audible while the next starts. Only after the next playback clock advances does the five-second volume transition start. The outgoing video is then paused, muted and marked consumed. Opening a new video in that view allows the next transition. Failed or interrupted starts retain the current deck.
+The local browser control endpoint binds to loopback and exists only while the mixer controls its separate browser. Script execution is restricted to YouTube pages; the test harness additionally allows its own loopback fixtures. Authentication pages are not inspected. There are no cookie/token export APIs in the application.
 
-Build: `dotnet publish TwoTabDJ.csproj -c Release -o publish` on Windows with .NET 10 SDK. The application is self-contained for Windows x64 and embeds the native WebView2 loader. Microsoft WebView2 Evergreen is used; the official bootstrapper is embedded by the build for machines lacking it.
+YouTube sign-in closes the controlled browser and opens the same dedicated profile in a normal browser process without a debugging connection. The user signs in directly with Google. “Nastavi posle prijave” closes that window and restarts the mixer in the same dedicated profile. The browser retains its own session. This does not guarantee that Google will accept every account or device; an actual signed-in end-to-end YouTube test is still required before calling the program verified.
 
-`TwoTabDJ.exe --self-test <output-directory>` runs an actual two-view YouTube test using a non-musical spoken clip. It records screenshots, actual playback/gain state, and browser audio indicators. This test does not claim a physical-speaker listening test or verification of every YouTube video/account/ad condition. A failed test must block distribution as a verified release.
+Mix timing uses live level dips if captureStream analysis is available; otherwise it uses the selected timing mode. It is not full-track structure recognition or beat matching. The old video remains up while the new playback clock begins moving. After the volume ramp the old video is paused and marked consumed. A failed start restores the old deck.
+
+Build from this directory: `dotnet publish TwoTabDJ.csproj -c Release -o ../publish`.
+Only `TwoTabDJ.exe` is needed; .NET is bundled, Chrome/Edge must already be installed.
+
+`--self-test-local <directory>` tests the actual Windows executable and browser with generated non-musical calibration noise. It checks both fade directions, exact cues, overlapping audio samples, outgoing mute/pause, consumed protection, sign-in control disconnection and persistence of a harmless fixture marker. This is not a physical-speaker listening test or real Google account login.
+
+`--self-test <directory>` separately tests an actual public non-musical YouTube clip. It stops at an authentication gate. A local pass does not imply a YouTube pass. Never publish a candidate as verified when the real YouTube test is blocked.

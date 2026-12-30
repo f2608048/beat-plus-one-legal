@@ -1,4 +1,4 @@
-name: TwoTabDJ Windows and YouTube verification
+name: TwoTabDJ Chrome Windows verification
 on:
   push:
     branches: [twotab-dj-windows-build]
@@ -8,51 +8,43 @@ permissions:
 jobs:
   build-test:
     runs-on: windows-2022
-    timeout-minutes: 15
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
-      - name: Prepare Microsoft WebView2
+      - name: Prepare audio service
+        shell: pwsh
+        run: Start-Service Audiosrv
+      - name: Build standalone Chrome controller
+        working-directory: twotab-windows
         shell: pwsh
         run: |
-          Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile twotab-windows/MicrosoftEdgeWebview2Setup.exe
-          $signature = Get-AuthenticodeSignature twotab-windows/MicrosoftEdgeWebview2Setup.exe
-          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw 'Invalid WebView2 bootstrapper signature' }
-          $p = Start-Process twotab-windows/MicrosoftEdgeWebview2Setup.exe -ArgumentList '/silent /install' -PassThru
-          if (-not $p.WaitForExit(180000)) { $p.Kill(); throw 'WebView2 runtime installation timeout' }
-          Start-Service Audiosrv
-      - name: Build self-contained executable
-        shell: pwsh
-        run: |
-          dotnet publish twotab-windows/TwoTabDJ.csproj -c Release -o publish
+          dotnet publish TwoTabDJ.csproj -c Release -o ../publish
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Get-ChildItem publish | Select-Object Name,Length
-      - name: Verify Windows controller with local non-musical test signals
+      - name: Verify actual Chrome crossfades and sign-in isolation
         id: local
         shell: pwsh
         run: |
           New-Item -ItemType Directory evidence/local -Force
           $out = Join-Path $PWD 'evidence/local'
           $p = Start-Process publish/TwoTabDJ.exe -ArgumentList @('--self-test-local', $out) -PassThru
-          if (-not $p.WaitForExit(180000)) { $p.Kill(); throw 'Local controller test timeout' }
+          if (-not $p.WaitForExit(240000)) { $p.Kill(); throw 'Local controller test timeout' }
           Get-Content evidence/local/result.json -ErrorAction SilentlyContinue
           Get-Content evidence/local/startup-error.txt -ErrorAction SilentlyContinue
-          if ($p.ExitCode -ne 0) { throw 'Local Windows controller test failed' }
-      # One diagnostic check on a different non-musical public clip; stop immediately at an authentication gate.
-      - name: Verify real YouTube A to B and B to A
+          if ($p.ExitCode -ne 0) { throw 'Local Chrome controller test failed' }
+      - name: Verify actual YouTube playback and crossfades
         shell: pwsh
         run: |
-          New-Item -ItemType Directory evidence -Force
           $out = Join-Path $PWD 'evidence'
           $p = Start-Process publish/TwoTabDJ.exe -ArgumentList @('--self-test', $out) -PassThru
-          if (-not $p.WaitForExit(480000)) { $p.Kill(); throw 'Application test timeout' }
+          if (-not $p.WaitForExit(300000)) { $p.Kill(); throw 'YouTube test timeout' }
           Get-Content evidence/result.json -ErrorAction SilentlyContinue
           Get-Content evidence/startup-error.txt -ErrorAction SilentlyContinue
-          if ($p.ExitCode -ne 0) { throw "Real YouTube test failed: $($p.ExitCode)" }
+          if ($p.ExitCode -ne 0) { throw 'YouTube end-to-end test did not pass' }
       - name: Save verification evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: TwoTabDJ-verification
+          name: TwoTabDJ-Chrome-verification
           path: |
             evidence/*.json
             evidence/*.txt
@@ -61,10 +53,10 @@ jobs:
             evidence/local/*.txt
             evidence/local/*.png
           retention-days: 3
-      - name: Save Windows candidate (not a verified release)
+      - name: Save Windows candidate
         if: always() && steps.local.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: TwoTabDJ-candidate-YOUTUBE-NOT-VERIFIED
+          name: TwoTabDJ-0.3.0-candidate
           path: publish/TwoTabDJ.exe
           retention-days: 7

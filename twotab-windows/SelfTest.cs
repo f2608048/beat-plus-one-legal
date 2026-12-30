@@ -1,6 +1,6 @@
 using System.Drawing.Imaging;
 using System.Text.Json;
-using Microsoft.Web.WebView2.Core;
+
 
 namespace TwoTabDJ;
 
@@ -24,7 +24,7 @@ static class SelfTest
     }
     public static async Task Run(MainForm f)
     {
-        string result="FAIL",error="";int code=1;
+        string result="FAIL",error="";int code=1;TestServer? server=null;
         try
         {
             current=f;
@@ -34,15 +34,14 @@ static class SelfTest
             {
                 var folder=Path.Combine(Program.TestPath,"fixtures");Directory.CreateDirectory(folder);
                 CreateNoise(Path.Combine(folder,"test.wav"));
-                File.WriteAllText(Path.Combine(folder,"watch.html"),"<!doctype html><html><title>TwoTabDJ local controller test</title><body style='background:#15151b;color:white;font:22px sans-serif'><h1>LOCAL TEST — NOT YOUTUBE</h1><p>Non-musical calibration noise</p><video controls src='test.wav' preload='auto' style='width:100%'></video></body></html>");
-                foreach(var d in f.Decks)d.View.CoreWebView2.SetVirtualHostNameToFolderMapping("twotab.test",folder,CoreWebView2HostResourceAccessKind.DenyCors);
-                url="https://twotab.test/watch.html?v=local-test";
+                File.WriteAllText(Path.Combine(folder,"watch.html"),"<!doctype html><html><meta charset=\"utf-8\"><title>TwoTabDJ local controller test</title><body style='background:#15151b;color:white;font:22px sans-serif'><h1>LOCAL TEST — NOT YOUTUBE</h1><p>Non-musical calibration noise</p><video controls src='test.wav' preload='auto' style='width:100%'></video></body></html>");
+                server=new TestServer(folder);url=server.Url;
             }
             // Non-musical spoken video. No music, audio files or video downloads are used.
-            f.Decks[0].View.CoreWebView2.Navigate(url);
+            await f.Decks[0].Page!.Navigate(url);
             await Wait(()=>f.Decks[0].State.Usable,150,"Video A loaded");
             await f.Command(0,"pause()");
-            f.Decks[1].View.CoreWebView2.Navigate(url);
+            await f.Decks[1].Page!.Navigate(url);
             await Wait(()=>f.Decks[1].State.Usable,150,"Video B loaded");
             await f.Command(1,"pause()");await f.Command(1,"seek(2)");
             await Wait(()=>f.Ready(1)&&Math.Abs(f.Decks[1].State.Time-2)<.1,20,"Paused cue B becomes ready at 2 seconds");
@@ -59,7 +58,7 @@ static class SelfTest
             Assert(!f.Ready(0),"Consumed A does not automatically re-arm");
             await f.Command(1,"pause()");
             int previousEpoch=f.Decks[0].Epoch;
-            f.Decks[0].View.CoreWebView2.Navigate(url+"&t=3s");
+            await f.Decks[0].Page!.Navigate(url+"&t=3s");
             await Wait(()=>f.Decks[0].Epoch>previousEpoch&&!f.Decks[0].Navigating&&f.Decks[0].State.Usable,150,"Replacement on inactive A loads");
             await f.Command(0,"pause()");await f.Command(0,"seek(3)");
             await Wait(()=>f.Ready(0)&&Math.Abs(f.Decks[0].State.Time-3)<.1,20,"New paused A becomes ready at 3 seconds");
@@ -70,6 +69,24 @@ static class SelfTest
             Assert(f.Decks[0].State.Time>3,"A resumes from new paused cue");
             Assert(f.CueHistory.Count==2&&Math.Abs(f.CueHistory[1]-3)<.1,"Second transition starts at exact paused cue");
             Assert(f.LastFailure=="","No controller failure");
+            if(Program.LocalTest)
+            {
+                await f.Script(0,"localStorage.setItem('twotab-test','profile-kept')");
+                await f.SuspendControl();var oldPort=f.Host!.Port;var profile=f.Host.ProfilePath;
+                await f.Host.BeginLogin();
+                using(var client=new HttpClient{Timeout=TimeSpan.FromSeconds(2)})
+                {
+                    bool reachable=false;
+                    try{using var response=await client.GetAsync($"http://127.0.0.1:{oldPort}/json/version");reachable=response.IsSuccessStatusCode;}catch(HttpRequestException){}catch(TaskCanceledException){}
+                    Assert(!reachable,"Browser control endpoint is closed during manual sign-in");
+                }
+                await Task.Delay(1500);
+                await f.Host.FinishLogin();await f.ResumeControl();
+                Assert(f.Host.ProfilePath==profile,"Manual sign-in retains the same isolated browser profile");
+                await f.Decks[0].Page!.Navigate(url);
+                await Wait(()=>f.Decks[0].State.Usable,20,"Browser reconnects after manual sign-in window closes");
+                Assert(await f.Script(0,"localStorage.getItem('twotab-test')")=="\"profile-kept\"","Harmless fixture data persists across normal-browser sign-in mode");
+            }
             result="PASS";code=0;
         }
         catch(Exception e){error=e.ToString();}
@@ -81,15 +98,16 @@ static class SelfTest
                 try
                 {
                     await f.Command(i,"pause()");
-                    using var image=File.Create(Path.Combine(Program.TestPath,$"youtube-{i}.png"));
-                    await f.Decks[i].View.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,image);
+                    await f.Decks[i].Page!.Screenshot(Path.Combine(Program.TestPath,$"youtube-{i}.png"));
                     var text=await f.Script(i,"JSON.stringify({url:location.href,text:document.body?.innerText?.slice(0,16000),media:window.__twoTabDJ?.state()})");
                     File.WriteAllText(Path.Combine(Program.TestPath,$"page-{i}.json"),text);
                 }catch(Exception e){File.WriteAllText(Path.Combine(Program.TestPath,$"capture-error-{i}.txt"),e.Message);}
             }
             try{using var image=new Bitmap(f.Width,f.Height);using(var g=Graphics.FromImage(image))g.CopyFromScreen(f.Location,Point.Empty,image.Size);image.Save(Path.Combine(Program.TestPath,"program.png"),ImageFormat.Png);}catch{}
-            File.WriteAllText(Path.Combine(Program.TestPath,"result.json"),JsonSerializer.Serialize(new{result,scope=Program.LocalTest?"LOCAL WINDOWS CONTROLLER ONLY":"REAL YOUTUBE",error,checks,completed=f.Completed,controllerFailure=f.LastFailure,os=Environment.OSVersion.ToString(),runtime=CoreWebView2Environment.GetAvailableBrowserVersionString()},new JsonSerializerOptions{WriteIndented=true}));
+            File.WriteAllText(Path.Combine(Program.TestPath,"result.json"),JsonSerializer.Serialize(new{result,scope=Program.LocalTest?"LOCAL WINDOWS CONTROLLER ONLY":"REAL YOUTUBE",error,checks,completed=f.Completed,controllerFailure=f.LastFailure,os=Environment.OSVersion.ToString(),runtime=f.Host?.Version},new JsonSerializerOptions{WriteIndented=true}));
             File.WriteAllText(Path.Combine(Program.TestPath,"transition-evidence.json"),JsonSerializer.Serialize(f.Evidence));
+            server?.Dispose();
+            if(f.Host!=null)try{await f.Host.DisposeAsync();}catch{}
             Environment.Exit(code);
         }
     }
@@ -102,3 +120,4 @@ static class SelfTest
         var random=new Random(418);for(int i=0;i<count;i++)writer.Write((short)random.Next(-1800,1801));
     }
 }
+

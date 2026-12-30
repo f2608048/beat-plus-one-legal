@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
-using Microsoft.Web.WebView2.Core;
-using Microsoft.Web.WebView2.WinForms;
+
+
 
 namespace TwoTabDJ;
 
@@ -22,6 +22,9 @@ public sealed class MediaState
     public double Time { get; set; }
     public double Duration { get; set; }
     public double Volume { get; set; }
+    public double Rms { get; set; }
+    public long DecodedAudioBytes { get; set; }
+    public bool Audible => !Paused && Volume > .01 && Rms > .0001;
     public bool Analysis { get; set; }
     public bool Quiet { get; set; }
     public bool Dip { get; set; }
@@ -30,7 +33,7 @@ public sealed class MediaState
 
 public sealed class Deck
 {
-    public WebView2 View = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(18,18,22) };
+    public BrowserPage? Page;
     public Label Label = new() { Dock = DockStyle.Top, Height = 45, Padding = new Padding(8), AutoEllipsis = true, ForeColor = Color.White };
     public TextBox Search = new() { Dock = DockStyle.Fill, PlaceholderText = "Naziv pesme ili YouTube link" };
     public MediaState State = new();
@@ -40,7 +43,7 @@ public sealed class Deck
     public bool Navigating;
     public double Gain;
     public int AudioTicks;
-    public int Epoch;
+    public int Epoch => Page?.Epoch ?? 0;
     public string Key => Epoch + ":" + State.Id;
 }
 
@@ -67,25 +70,27 @@ public sealed class MainForm : Form
     string nextKey = "";
     double cue, fadeSeconds;
     bool readyOnce, closing;
+    public BrowserHost? Host;
+    readonly Button login = new() { Text="YouTube prijava", Width=185, Height=38 };
     public static long Now => Environment.TickCount64;
 
     public MainForm()
     {
         Text = "TwoTabDJ — dve YouTube kartice";
-        Width = 1360; Height = 850; MinimumSize = new Size(900,600);
-        WindowState = FormWindowState.Maximized;
+        Width = 1040; Height = 360; MinimumSize = new Size(760,320);
         BackColor = Color.FromArgb(22,23,29); ForeColor = Color.White;
         Font = new Font("Segoe UI", 10);
         var bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(10), WrapContents = true };
         var name = new Label { Text = "TwoTabDJ", AutoSize = true, Font = new Font("Segoe UI",17,FontStyle.Bold), Margin = new Padding(3,2,20,3) };
         var next = new Button { Text = "Prelaz sada", Width = 125, Height = 38 };
         var cancel = new Button { Text = "Otkaži prelaz", Width = 125, Height = 38 };
-        foreach(var b in new[]{autoButton,next,cancel}) { b.BackColor=Color.FromArgb(43,46,57); b.ForeColor=Color.White; b.FlatStyle=FlatStyle.Flat; }
+        foreach(var b in new[]{autoButton,next,cancel,login}) { b.BackColor=Color.FromArgb(43,46,57); b.ForeColor=Color.White; b.FlatStyle=FlatStyle.Flat; }
         autoButton.Click += (_,_) => { Auto=!Auto; armedAt=0; autoButton.Text=Auto?"AUTO UKLJUČEN":"AUTO ISKLJUČEN"; };
         next.Click += async (_,_) => { if (Stage=="idle" && Active>=0 && Ready(1-Active)) await StartTransition(); };
         cancel.Click += async (_,_) => { Auto=false; autoButton.Text="AUTO ISKLJUČEN"; if(Stage!="idle") await Abort("Prelaz otkazan"); };
         mode.Items.AddRange(["Kad pripremim sledeću", "Pred kraj trenutne"]); mode.SelectedIndex=0;
-        bar.Controls.AddRange([name,autoButton,next,cancel,mode,new Label{Text="Prelaz (s)",AutoSize=true,Margin=new Padding(10,9,2,0)},seconds]);
+        login.Click+=async(_,_)=>await Login();
+        bar.Controls.AddRange([name,autoButton,next,cancel,login,mode,new Label{Text="Prelaz (s)",AutoSize=true,Margin=new Padding(10,9,2,0)},seconds]);
         var split = new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=2, RowCount=1, Padding=new Padding(8) };
         split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50)); split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
         for(int i=0;i<2;i++)
@@ -95,61 +100,39 @@ public sealed class MainForm : Form
             var searchbar=new TableLayoutPanel{Dock=DockStyle.Top,Height=40,ColumnCount=2,RowCount=1,Padding=new Padding(0,3,0,3)};
             searchbar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100)); searchbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,80));
             var go=new Button{Text="Otvori",Dock=DockStyle.Fill,BackColor=Color.FromArgb(43,46,57),ForeColor=Color.White};
-            go.Click+=(_,_)=>NavigateInput(n);
-            d.Search.KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;NavigateInput(n);}};
+            go.Click+=async(_,_)=>await NavigateInput(n);
+            d.Search.KeyDown+=async(_,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;await NavigateInput(n);}};
             searchbar.Controls.Add(d.Search,0,0);searchbar.Controls.Add(go,1,0);
-            panel.Controls.Add(d.View); panel.Controls.Add(searchbar); panel.Controls.Add(d.Label); split.Controls.Add(panel,i,0);
+            var focus=new Button{Text="Otvori karticu "+(i==0?"A":"B"),Dock=DockStyle.Fill,BackColor=Color.FromArgb(43,46,57),ForeColor=Color.White};
+            focus.Click+=async(_,_)=>{try{if(d.Page!=null)await d.Page.Focus();}catch(Exception ex){status.Text=ex.Message;}};
+            panel.Controls.Add(focus); panel.Controls.Add(searchbar); panel.Controls.Add(d.Label); split.Controls.Add(panel,i,0);
         }
         Controls.Add(split); Controls.Add(status); Controls.Add(bar);
         status.Text="Pokretanje YouTube-a…";
         Shown+=async(_,_)=>await Initialize();
-        FormClosing+=(_,_)=>{closing=true;timer.Stop();foreach(var d in Decks)if(d.View.CoreWebView2!=null)d.View.CoreWebView2.IsMuted=true;};
+        FormClosing+=async(_,e)=>{
+            if(closing)return;
+            e.Cancel=true;closing=true;timer.Stop();
+            try{if(Host!=null)await Host.DisposeAsync();}catch{}
+            Close();
+        };
         timer.Tick+=async(_,_)=>await Poll();
     }
-    void NavigateInput(int i)
+    async Task NavigateInput(int i)
     {
         var value=Decks[i].Search.Text.Trim(); if(value.Length==0)return;
         string url;
         if(Uri.TryCreate(value,UriKind.Absolute,out var uri) && uri.Scheme=="https" && (uri.Host=="www.youtube.com"||uri.Host=="youtube.com"||uri.Host=="m.youtube.com"||uri.Host=="youtu.be")) url=value;
         else url="https://www.youtube.com/results?search_query="+Uri.EscapeDataString(value);
-        Decks[i].View.CoreWebView2?.Navigate(url);
+        try{if(Decks[i].Page!=null){await Decks[i].Page!.Navigate(url);await Decks[i].Page!.Focus();}}catch(Exception e){status.Text=e.Message;}
     }
     async Task Initialize()
     {
         try
         {
-            try { CoreWebView2Environment.GetAvailableBrowserVersionString(); }
-            catch(WebView2RuntimeNotFoundException)
-            {
-                status.Text="Prvo pokretanje: instaliram Microsoft komponentu za YouTube…";
-                var installer=Path.Combine(Program.Data,"MicrosoftEdgeWebview2Setup.exe");
-                using(var resource=typeof(Program).Assembly.GetManifestResourceStream("TwoTabDJ.MicrosoftEdgeWebview2Setup.exe"))
-                {
-                    if(resource==null)throw new Exception("Nedostaje Microsoft WebView2. Instalacija programa nije potpuna.");
-                    using var output=File.Create(installer); await resource.CopyToAsync(output);
-                }
-                using var p=Process.Start(new ProcessStartInfo(installer,"/silent /install"){UseShellExecute=false})!;
-                await p.WaitForExitAsync().WaitAsync(TimeSpan.FromMinutes(5));
-                CoreWebView2Environment.GetAvailableBrowserVersionString();
-            }
-            string profile=Program.TestMode ? Path.Combine(Program.TestPath,"profile") : Path.Combine(Program.Data,"YouTube");
-            var env=await CoreWebView2Environment.CreateAsync(null,profile,new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required"));
-            for(int i=0;i<2;i++)
-            {
-                var d=Decks[i];
-                await d.View.EnsureCoreWebView2Async(env);
-                d.View.CoreWebView2.IsMuted=true;
-                d.View.CoreWebView2.Settings.AreDevToolsEnabled=false;
-                d.View.CoreWebView2.Settings.IsStatusBarEnabled=false;
-                d.View.CoreWebView2.Settings.AreBrowserAcceleratorKeysEnabled=false;
-                d.View.CoreWebView2.NavigationStarting+=(_,e)=>{d.Navigating=true;d.Epoch++;d.PauseSince=0;d.State=new();};
-                d.View.CoreWebView2.NavigationCompleted+=(_,e)=>{d.Navigating=false;if(!e.IsSuccess)status.Text="Stranica nije učitana. Proveri internet i ponovo otvori video.";};
-                d.View.CoreWebView2.NewWindowRequested+=(_,e)=>{e.Handled=true;if(Uri.TryCreate(e.Uri,UriKind.Absolute,out var u)&&u.Scheme=="https"&&(u.Host=="youtube.com"||u.Host.EndsWith(".youtube.com")))d.View.CoreWebView2.Navigate(e.Uri);};
-                d.View.CoreWebView2.PermissionRequested+=(_,e)=>e.State=CoreWebView2PermissionState.Deny;
-                d.View.CoreWebView2.ProcessFailed+=(_,e)=>{Auto=false;LastFailure="YouTube pregledač je prekinut: "+e.ProcessFailedKind;status.Text=LastFailure;};
-                await d.View.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(Program.Resource("bridge.js"));
-                if(!Program.TestMode)d.View.CoreWebView2.Navigate("https://www.youtube.com/");
-            }
+            string profile=Program.TestMode ? Path.Combine(Program.TestPath,"profile") : Path.Combine(Program.Data,"BrowserProfile");
+            Host=new BrowserHost(profile);await Host.Start();
+            await BindPages();
             readyOnce=true;timer.Start();
             if(Program.TestMode)await SelfTest.Run(this);
         }
@@ -160,14 +143,49 @@ public sealed class MainForm : Form
             if(Program.TestMode)Environment.Exit(1);
         }
     }
-    public async Task<string> Script(int i,string code) => await Decks[i].View.CoreWebView2.ExecuteScriptAsync(code).WaitAsync(TimeSpan.FromSeconds(5));
+    async Task BindPages()
+    {
+        Active=-1;Stage="idle";armedAt=0;
+        for(int i=0;i<2;i++)
+        {
+            var d=Decks[i];d.Page=Host!.Pages[i];d.State=new();d.Consumed="";d.LastId="";d.PauseSince=0;d.Gain=0;
+            if(!Program.TestMode)await d.Page.Navigate("https://www.youtube.com/");
+        }
+    }
+    async Task Login()
+    {
+        if(Host==null)return;
+        login.Enabled=false;
+        try
+        {
+            if(!Host.LoginMode)
+            {
+                Auto=false;autoButton.Text="AUTO ISKLJUČEN";await SuspendControl();
+                await Host.BeginLogin();
+                login.Text="Nastavi posle prijave";
+                status.Text="Prijavi se na YouTube u otvorenom običnom pregledaču, pa klikni „Nastavi posle prijave“.";
+            }
+            else
+            {
+                await Host.FinishLogin();await ResumeControl();
+                login.Text="YouTube prijava";Auto=true;autoButton.Text="AUTO UKLJUČEN";
+            }
+        }
+        catch(Exception e){status.Text=e.Message;}
+        finally{login.Enabled=true;}
+    }
+    public async Task SuspendControl()
+    {
+        readyOnce=false;while(Busy)await Task.Delay(50);
+        foreach(var d in Decks)if(d.Page!=null)try{await d.Page.Evaluate("window.__twoTabDJ?.pause()");}catch{}
+    }
+    public async Task ResumeControl(){await BindPages();readyOnce=true;}
+    public async Task<string> Script(int i,string code) => Decks[i].Page==null?"null":await Decks[i].Page!.Evaluate(code);
     public async Task Command(int i,string code) => await Script(i,"window.__twoTabDJ?."+code);
     public async Task SetGain(int i,double value)
     {
-        var d=Decks[i]; d.Gain=Math.Clamp(value,0,1);
-        if(value==0)d.View.CoreWebView2.IsMuted=true;
+        var d=Decks[i];d.Gain=Math.Clamp(value,0,1);
         await Command(i,"gain("+d.Gain.ToString("F4",System.Globalization.CultureInfo.InvariantCulture)+")");
-        if(value>0)d.View.CoreWebView2.IsMuted=false;
     }
     public bool Ready(int i)
     {
@@ -182,11 +200,12 @@ public sealed class MainForm : Form
             for(int i=0;i<2;i++)
             {
                 var d=Decks[i];
+                d.Navigating=d.Page?.Navigating??false;
                 var raw=await Script(i,"window.__twoTabDJ?.state() || null");
                 d.State=JsonSerializer.Deserialize<MediaState>(raw,json)??new();
                 if(d.LastId!=d.State.Id){d.LastId=d.State.Id;d.PauseSince=0;}
                 if(d.State.Paused&&d.State.Usable&&!d.Navigating){if(d.PauseSince==0)d.PauseSince=Now;}else d.PauseSince=0;
-                if(d.View.CoreWebView2.IsDocumentPlayingAudio && d.Gain>.05)d.AudioTicks++;
+                if(d.State.Audible && d.Gain>.05)d.AudioTicks++;
             }
             if(Active<0)
             {
@@ -206,10 +225,10 @@ public sealed class MainForm : Form
                 else armedAt=0;
             }
             DrawStatus();
-            if(Stage=="fading"&&Decks.All(d=>d.Gain>.05&&d.Gain<.95&&!d.State.Paused&&d.View.CoreWebView2.IsDocumentPlayingAudio))OverlapTicks++;
+            if(Stage=="fading"&&Decks.All(d=>d.Gain>.05&&d.Gain<.95&&!d.State.Paused&&d.State.Audible))OverlapTicks++;
             if(Program.TestMode&&Now-lastEvidence>400)
             {
-                lastEvidence=Now; Evidence.Add(new{ms=Now,active=Active,stage=Stage,completed=Completed,decks=Decks.Select(d=>new{d.State.Id,d.State.Time,d.State.Paused,d.State.Volume,d.Gain,audio=d.View.CoreWebView2.IsDocumentPlayingAudio,d.Navigating}).ToArray()});
+                lastEvidence=Now; Evidence.Add(new{ms=Now,active=Active,stage=Stage,completed=Completed,decks=Decks.Select(d=>new{d.State.Id,d.State.Time,d.State.Paused,d.State.Volume,d.Gain,audio=d.State.Audible,d.Navigating}).ToArray()});
             }
         }
         catch(Exception e)
@@ -263,7 +282,7 @@ public sealed class MainForm : Form
             d.Label.Text=$"{(i==0?"A":"B")}  ·  {label}  ·  {d.State.Title}";
             d.Label.BackColor=i==Active?Color.FromArgb(16,100,70):Color.FromArgb(37,40,49);
         }
-        if(Decks.Any(d=>d.State.BlockReason.Length>0))status.Text="YouTube zahteva prijavu. Prijavi se dugmetom „Sign in“ unutar kartice.";
+        if(Decks.Any(d=>d.State.BlockReason.Length>0))status.Text="YouTube zahteva prijavu. Klikni „YouTube prijava“ u ovom prozoru.";
         else if(Stage!="idle")status.Text=Stage=="starting"?"Pokrećem sledeću — čekam reprodukciju…":"Prelaz je u toku…";
         else if(Active<0)status.Text="Pusti prvi video. U drugoj kartici pronađi sledeći, namesti početak i pauziraj.";
         else if(armedAt>0)status.Text=mode.SelectedIndex==1?"Sledeća je spremna. Prelaz pred kraj trenutne.":$"Sledeća je spremna. Tražim trenutak za prelaz — najviše {Math.Max(0,35-(Now-armedAt)/1000)} s.";
@@ -271,3 +290,4 @@ public sealed class MainForm : Form
         else status.Text=Auto?"AUTO radi. Na neaktivnoj kartici otvori sledeću pesmu, namesti početak i pauziraj.":"Automatika je isključena. Dugme „Prelaz sada“ ostaje dostupno.";
     }
 }
+

@@ -1,5 +1,5 @@
 using System.Reflection;
-using Microsoft.Web.WebView2.Core;
+
 
 namespace TwoTabDJ;
 
@@ -17,6 +17,8 @@ static class Program
         TestPath = TestMode ? Path.GetFullPath(args.Last()) : Data;
         Directory.CreateDirectory(TestPath);
         Directory.CreateDirectory(Data);
+        using var instance = new Mutex(true, TestMode ? "TwoTabDJ.Test." + Environment.ProcessId : "Local\\TwoTabDJ", out bool first);
+        if (!first) { MessageBox.Show("TwoTabDJ je već pokrenut.", "TwoTabDJ"); return; }
         ApplicationConfiguration.Initialize();
         Application.ThreadException += (_, e) => Fatal(e.Exception);
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Fatal(e.ExceptionObject as Exception ?? new Exception("Unexpected error"));
@@ -36,3 +38,4 @@ static class Program
         return reader.ReadToEnd();
     }
 }
+

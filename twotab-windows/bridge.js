@@ -1,20 +1,28 @@
 (() => {
-  if (window !== window.top || window.__twoTabDJ) return;
+  if (window !== window.top || window.__twoTabDJ || !['www.youtube.com','youtube.com','m.youtube.com','127.0.0.1','localhost'].includes(location.hostname)) return;
+  const slot = '__SLOT__';
   let gain = 0, pending = false, id = '', revision = 0, error = '';
   let analysis = null, sourceVideo = null, ctx = null, stream = null;
   let lastSound = 0, average = 0, rms = 0;
+  const bound = new WeakSet();
   const video = () => document.querySelector('video.html5-main-video') || document.querySelector('video');
   function apply() {
+    if(!document.title.startsWith('['+slot+'] ')) document.title='['+slot+'] '+document.title;
     const v = video(); if (!v) return;
+    if (!bound.has(v)) {
+      bound.add(v);
+      v.addEventListener('play',apply);
+      v.addEventListener('volumechange',apply);
+    }
     if (Math.abs(v.volume - gain) > .005) v.volume = gain;
-    if (v.muted) v.muted = false;
+    if (v.muted !== (gain === 0)) v.muted = gain === 0;
   }
   function resetAnalysis() {
     try { stream?.getTracks().forEach(t => t.stop()); ctx?.close(); } catch {}
     analysis = sourceVideo = ctx = stream = null; average = rms = 0;
   }
   function sample(v) {
-    if (gain < .95 || v.paused || v.readyState < 3) return;
+    if (gain <= 0 || v.paused || v.readyState < 3) { rms = 0; return; }
     if (sourceVideo !== v) {
       resetAnalysis(); sourceVideo = v;
       try {
@@ -43,7 +51,7 @@
       paused:v.paused, ended:v.ended, seeking:v.seeking, time:v.currentTime,
       duration:Number.isFinite(v.duration) ? v.duration : 0, ready:v.readyState,
       ad:!!document.querySelector('.ad-showing,.ad-interrupting'),
-      error:v.error?.message || error, volume:v.volume,
+      error:v.error?.message || error, volume:v.volume, decodedAudioBytes:v.webkitAudioDecodedByteCount || 0,
       blockReason:v.readyState===0 && /sign in to confirm you.re not a bot/i.test(document.body?.innerText || '') ? 'YouTube requires sign-in to confirm you are not a bot' : '',
       analysis:!!analysis && ctx.state === 'running' && lastSound > Date.now()-4000,
       rms, dip:average>.012 && rms<average*.55,
@@ -59,5 +67,10 @@
   window.__twoTabDJ = api;
   document.addEventListener('yt-navigate-start', () => { pending=true; });
   document.addEventListener('yt-navigate-finish', () => { pending=false; });
+  new MutationObserver(apply).observe(document,{subtree:true,childList:true});
+  document.addEventListener('ended', e => {
+    if (e.target===video() && !document.querySelector('.ad-showing,.ad-interrupting')) e.stopImmediatePropagation();
+  }, true);
   setInterval(apply, 100);
 })();
+
