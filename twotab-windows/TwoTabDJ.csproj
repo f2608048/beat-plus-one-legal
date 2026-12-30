@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>TwoTabDJ</AssemblyName>
-    <Version>0.8.0</Version>
+    <Version>0.9.0</Version>
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <SelfContained>true</SelfContained>
@@ -17,6 +17,10 @@
     <EmbeddedResource Include="bridge.js" />
     <EmbeddedResource Include="studio-audio.js" />
     <EmbeddedResource Include="analysis.js" />
+    <EmbeddedResource Include="local-audio.js" />
+    <EmbeddedResource Include="local-deck.html" />
+    <EmbeddedResource Include="scratch-worklet.js" />
+    <EmbeddedResource Include="stems.zip" />
   </ItemGroup>
 </Project>
 

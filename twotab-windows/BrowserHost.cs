@@ -23,6 +23,7 @@ public sealed class BrowserHost : IAsyncDisposable
     int serial;
     Process? process;
     public BrowserPage[] Pages {get; private set;}=[];
+    public readonly HashSet<string> LocalOrigins=[];
     public bool LoginMode {get;private set;}
     public string Version {get;private set;}="";
     public int Port {get;private set;}
@@ -192,12 +193,12 @@ public sealed class BrowserPage(BrowserHost host,string target,string session)
         get
         {
             if(!Uri.TryCreate(Url,UriKind.Absolute,out var uri))return false;
-            return uri.Scheme=="https"&&(uri.Host=="www.youtube.com"||uri.Host=="m.youtube.com"||uri.Host=="youtube.com") || Program.TestMode&&uri.IsLoopback&&uri.Scheme=="http";
+            return uri.Scheme=="https"&&(uri.Host=="www.youtube.com"||uri.Host=="m.youtube.com"||uri.Host=="youtube.com") || (Program.TestMode||host.LocalOrigins.Contains(uri.GetLeftPart(UriPartial.Authority)))&&uri.IsLoopback&&uri.Scheme=="http";
         }
     }
     public async Task Navigate(string url)
     {
-        if(!Uri.TryCreate(url,UriKind.Absolute,out var uri)||!(uri.Scheme=="https"||Program.TestMode&&uri.IsLoopback&&uri.Scheme=="http"))throw new Exception("Otvori HTTPS YouTube link.");
+        if(!Uri.TryCreate(url,UriKind.Absolute,out var uri)||!(uri.Scheme=="https"||(Program.TestMode||host.LocalOrigins.Contains(uri.GetLeftPart(UriPartial.Authority)))&&uri.IsLoopback&&uri.Scheme=="http"))throw new Exception("Otvori HTTPS YouTube link.");
         Navigating=true;
         await host.Send("Page.navigate",new{url},session);
     }

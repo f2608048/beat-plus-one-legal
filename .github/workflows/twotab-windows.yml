@@ -8,7 +8,7 @@ permissions:
 jobs:
   build-test:
     runs-on: windows-2022
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
@@ -18,12 +18,44 @@ jobs:
       - name: Prepare audio service
         shell: pwsh
         run: Start-Service Audiosrv
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Bundle offline neural source separation engine
+        working-directory: twotab-windows
+        shell: pwsh
+        run: |
+          python -m pip install sherpa-onnx==2.0.4 numpy==2.2.6 pyinstaller==6.22.3 imageio-ffmpeg==0.6.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m PyInstaller --noconfirm --onefile --collect-all sherpa_onnx --name TwoTabStems separate_worker.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python build_stems.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build standalone Chrome controller
         working-directory: twotab-windows
         shell: pwsh
         run: |
           dotnet publish TwoTabDJ.csproj -c Release -o ../publish
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify local formats, full analysis, reverse scratch and real neural stems
+        id: files
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory evidence/files -Force
+          New-Item -ItemType Directory publish/formats -Force
+          Add-Type -AssemblyName System.Speech
+          $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          $voice.SetOutputToWaveFile((Join-Path $PWD 'publish/formats/voice.wav'))
+          $voice.Speak('This is an original spoken calibration test. The program separates this voice from independent background noise. No song is used in this verification.')
+          $voice.Dispose()
+          python twotab-windows/make_formats.py publish/formats
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $out = Join-Path $PWD 'evidence/files'
+          $p = Start-Process publish/TwoTabDJ.exe -ArgumentList @('--self-test-files-local', $out) -PassThru
+          if (-not $p.WaitForExit(600000)) { $p.Kill(); throw 'Files/stems test timeout' }
+          Get-Content evidence/files/file-result.json -ErrorAction SilentlyContinue
+          Get-Content evidence/files/startup-error.txt -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw 'Files/stems test failed' }
       - name: Verify studio audio recording and MIDI integration
         id: studio
         shell: pwsh
@@ -89,22 +121,25 @@ jobs:
             evidence/studio/*.json
             evidence/studio/*.txt
             evidence/studio/*.png
+            evidence/files/*.json
+            evidence/files/*.txt
+            evidence/files/*.png
           retention-days: 3
       - name: Save Windows candidate
-        if: always() && steps.local.outcome == 'success' && steps.dj.outcome == 'success' && steps.mix.outcome == 'success' && steps.studio.outcome == 'success'
+        if: always() && steps.local.outcome == 'success' && steps.dj.outcome == 'success' && steps.mix.outcome == 'success' && steps.studio.outcome == 'success' && steps.files.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: TwoTabDJ-0.8.0-preview
+          name: TwoTabDJ-0.9.0-preview
           path: publish/TwoTabDJ.exe
           retention-days: 7
       - name: Publish explicitly labelled preview download
-        if: always() && steps.local.outcome == 'success' && steps.dj.outcome == 'success' && steps.mix.outcome == 'success' && steps.studio.outcome == 'success'
+        if: always() && steps.local.outcome == 'success' && steps.dj.outcome == 'success' && steps.mix.outcome == 'success' && steps.studio.outcome == 'success' && steps.files.outcome == 'success'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          Copy-Item publish/TwoTabDJ.exe publish/TwoTabDJ-0.8.0.exe
+          Copy-Item publish/TwoTabDJ.exe publish/TwoTabDJ-0.9.0.exe
           $hash = (Get-FileHash publish/TwoTabDJ.exe -Algorithm SHA256).Hash.ToLowerInvariant()
           "SHA256: $hash" | Add-Content twotab-windows/TEST_BUILD_NOTES.md
-          gh release create twotab-dj-0.8.0 publish/TwoTabDJ-0.8.0.exe --target $env:GITHUB_SHA --prerelease --title "TwoTabDJ Studio 0.8.0 — Audio routing, MIDI and mix recording" --notes-file twotab-windows/TEST_BUILD_NOTES.md
+          gh release create twotab-dj-0.9.0 publish/TwoTabDJ-0.9.0.exe --target $env:GITHUB_SHA --prerelease --title "TwoTabDJ Studio 0.9.0 — Local files, neural stems, full analysis and scratch" --notes-file twotab-windows/TEST_BUILD_NOTES.md
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

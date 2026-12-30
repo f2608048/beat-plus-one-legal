@@ -1,0 +1,49 @@
+using System.Text.Json;
+using System.Drawing.Imaging;
+namespace TwoTabDJ;
+static class FileSelfTest
+{
+    public static async Task Run(DjForm ui)
+    {
+        var f=ui.Engine;var checks=new List<string>();string error="";
+        void Check(bool yes,string text){if(!yes)throw new Exception(text);checks.Add(text);}
+        async Task Wait(Func<bool> test,string text,int seconds=20){long end=MainForm.Now+seconds*1000;while(MainForm.Now<end){if(test()){checks.Add(text);return;}await Task.Delay(120);}throw new Exception("Timeout: "+text);}
+        try
+        {
+            string path=Path.Combine(Program.TestPath,"pulse.wav");SelfTest.CreateCalibration(path);await ui.OpenFile(0,path);
+            await Wait(()=>f.Decks[0].State.Local&&f.Decks[0].State.Usable,"Authorized local WAV opens in the existing A tab");
+            Check(f.Host!.Pages.Length==2&&!f.Auto,"Local loading preserves two decks and preparation mode");
+            await ui.AnalyzeFile(0);await Wait(()=>f.Decks[0].State.FullProgress>=1&&f.Decks[0].State.FullDuration>40,"Full-file analysis reaches the end of the real decoded file",80);
+            Check(f.Decks[0].State.Paused&&f.Decks[0].State.Time<.1,"Whole-file analysis never starts or seeks playback");
+            Check(Math.Abs(f.Decks[0].State.FullBpm-120)<3&&f.Decks[0].State.FullWave.Length>500,"Whole-file overview and measured 120 BPM cover the calibration file");
+            await ui.TogglePlay(0);await Wait(()=>f.Decks[0].State.Analysis&&f.Decks[0].State.Time>1,"Local file participates in existing live capture/analysis");
+            await ui.Seek(0,8);await Task.Delay(300);await ui.BeginScratch(0);await Wait(()=>f.Decks[0].State.Scratching,"Scratch creates a real AudioWorklet playback path");
+            double at=f.Decks[0].State.ScratchAt;await ui.ScratchRate(0,-1);await Wait(()=>f.Decks[0].State.ScratchAt<at-.4,"Negative scratch rate moves the actual PCM playhead backwards");
+            await Wait(()=>f.Decks[0].State.OutputPeak>.00001,"Scratch reverse path produces measurable processed audio");
+            double reverse=f.Decks[0].State.ScratchAt;await ui.ScratchRate(0,1);await Wait(()=>f.Decks[0].State.ScratchAt>reverse+.4,"Positive scratch rate moves PCM playhead forwards");
+            await ui.EndScratch(0);await Wait(()=>!f.Decks[0].State.Scratching&&!f.Decks[0].State.Paused,"Scratch release resumes ordinary playback from the new position");
+            var fixtures=Path.Combine(AppContext.BaseDirectory,"formats");
+            foreach(string file in Directory.GetFiles(fixtures).Where(p=>new[]{".mp3",".flac",".m4a",".aac",".ogg",".opus",".webm",".mp4"}.Contains(Path.GetExtension(p))))
+            {
+                await ui.OpenFile(1,file);await Wait(()=>f.Decks[1].State.Local&&f.Decks[1].State.Usable,"Format opens: "+Path.GetExtension(file));await ui.TogglePlay(1);await Wait(()=>!f.Decks[1].State.Paused&&f.Decks[1].State.Time>.2,"Format plays: "+Path.GetExtension(file));await f.Command(1,"pause()");
+            }
+            string speech=Path.Combine(fixtures,"voice-mixture.wav");await ui.OpenFile(1,speech);await Wait(()=>f.Decks[1].State.Local&&f.Decks[1].State.Usable,"Local speech/noise mixture prepared for real model inference");
+            await ui.SeparateFile(1);Check(ui.Stems[1].ResultFolder!=null,"Bundled Spleeter inference completes without user-installed Python or a network download");
+            string folder=ui.Stems[1].ResultFolder!;using(var doc=JsonDocument.Parse(File.ReadAllText(Path.Combine(folder,"separation.json")))){Check(doc.RootElement.GetProperty("stems").GetArrayLength()==2,"Neural model returns two finite stereo stems");File.Copy(Path.Combine(folder,"separation.json"),Path.Combine(Program.TestPath,"model-result.json"));}
+            byte[] vocals=File.ReadAllBytes(Path.Combine(folder,"vocals.wav")),instrumental=File.ReadAllBytes(Path.Combine(folder,"instrumental.wav"));
+            Check(vocals.Length>100000&&instrumental.Length==vocals.Length&&!vocals.SequenceEqual(instrumental),"Separated outputs have matching durations and different real PCM data");
+            await ui.SelectStem(1,"vocals");await Wait(()=>f.Decks[1].State.Usable,"Vocal stem loads in the same deck");await f.Command(1,"play()");await Wait(()=>!f.Decks[1].State.Paused&&f.Decks[1].State.Time>.2,"Separated vocal can be played by the normal pult");
+            await ui.SelectStem(1,"instrumental");await Task.Delay(600);await Wait(()=>f.Decks[1].State.Usable&&!f.Decks[1].State.Paused,"Switching to instrumental preserves playback state");
+            await ui.SelectStem(1,"original");await Task.Delay(600);await Wait(()=>f.Decks[1].State.Usable,"Original file remains available after separation");await f.Command(1,"pause()");
+            using var http=new HttpClient();var blocked=await http.GetAsync(ui.LocalMedia.Origin+"/media/"+f.Decks[0].State.Id);Check((int)blocked.StatusCode==404,"Local server rejects file access without the session token");
+            ui.ShowTracks();await Task.Delay(500);var panel=Application.OpenForms.OfType<TrackToolsForm>().Single();using(var shot=new Bitmap(panel.Width,panel.Height)){panel.DrawToBitmap(shot,new Rectangle(Point.Empty,panel.Size));shot.Save(Path.Combine(Program.TestPath,"file-tools.png"),ImageFormat.Png);}panel.Close();
+            await ui.OpenFile(0,path);await ui.OpenFile(1,path);await Wait(()=>f.Decks.All(d=>d.State.Local&&d.State.Usable),"Two local files prepared for Auto integration");await ui.TogglePlay(0);await Wait(()=>f.CanArm(out _),"Local files satisfy the original Auto readiness rules");Check(await f.StartAutomation(),"Explicit POČNI arms Auto for local files");await f.Command(0,"seek(45)");await Wait(()=>f.Completed>=1,"Actual automatic transition completes between local files",35);
+        }
+        catch(Exception e){error=e.ToString();}
+        finally
+        {
+            File.WriteAllText(Path.Combine(Program.TestPath,"file-result.json"),JsonSerializer.Serialize(new{result=error.Length==0?"PASS":"FAIL",error,checks,scope="Local calibration files, generated spoken test voice/noise, real Spleeter inference and AudioWorklet reverse PCM. No protected music downloaded. No claim of all-song stem quality or YouTube full-track access."},new JsonSerializerOptions{WriteIndented=true}));
+            try{await f.Shutdown();}catch{}Environment.Exit(error.Length==0?0:1);
+        }
+    }
+}

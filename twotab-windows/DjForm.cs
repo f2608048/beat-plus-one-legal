@@ -63,13 +63,40 @@ public sealed class DjForm : Form
     public double[] Reverb {get;}=[0,0];
     PerformanceForm? performance;
     StudioForm? studio;
+    TrackToolsForm? tracks;
+    LocalMediaServer? media;
+    public LocalMediaServer LocalMedia=>media??=new LocalMediaServer();
+    public StemService[] Stems {get;}=[new(),new()];
+    readonly string[] localIds=["",""];
+    readonly Dictionary<string,string>[] stemUrls=[new(),new()];
+    public void ShowTracks(){if(tracks==null||tracks.IsDisposed)tracks=new TrackToolsForm(this);tracks.Show(this);tracks.BringToFront();}
+    public Task ChooseFile(int i){using var picker=new OpenFileDialog{Filter="Audio/video|*.wav;*.mp3;*.flac;*.m4a;*.aac;*.ogg;*.opus;*.webm;*.mp4|Svi fajlovi|*.*",CheckFileExists=true};return picker.ShowDialog(this)==DialogResult.OK?OpenFile(i,picker.FileName):Task.CompletedTask;}
+    public async Task OpenFile(int i,string path){await Manual();await EndScratch(i);string id=LocalMedia.Register(path);Engine.Host!.LocalOrigins.Add(LocalMedia.Origin);localIds[i]=id;stemUrls[i].Clear();await Engine.Decks[i].Page!.Navigate(LocalMedia.DeckUrl(id));}
+    void RequireLocal(int i){if(!Engine.Decks[i].State.Local||localIds[i]!=Engine.Decks[i].State.Id)throw new InvalidOperationException("Otvori lokalni audio fajl u ovom kanalu.");}
+    public async Task AnalyzeFile(int i){RequireLocal(i);await Engine.Script(i,"window.localAudio.analyze()");}
+    public async Task BeginScratch(int i){RequireLocal(i);await Manual();await Engine.Command(i,"scratchStart()");}
+    public Task ScratchRate(int i,double rate)=>Engine.Command(i,"scratchRate("+N(rate)+")");
+    public Task EndScratch(int i)=>Engine.Command(i,"scratchStop()");
+    public async Task SeparateFile(int i,CancellationToken token=default)
+    {
+        RequireLocal(i);string id=localIds[i];await Engine.Script(i,"window.localAudio.prepare()");
+        long until=MainForm.Now+180000;
+        while(!File.Exists(LocalMedia.InputPath(id))){token.ThrowIfCancellationRequested();if(Engine.Decks[i].State.Id!=id)throw new IOException("Promenjen fajl tokom pripreme.");if(MainForm.Now>until)throw new IOException("Priprema audio fajla nije završena.");await Task.Delay(250,token);}
+        string folder=Path.Combine(LocalMedia.Work,id+"-stems");await Stems[i].Run(LocalMedia.InputPath(id),folder,token);
+        if(localIds[i]!=id)return;foreach(string stem in new[]{"vocals","instrumental"})stemUrls[i][stem]=LocalMedia.FileUrl(LocalMedia.Register(Path.Combine(folder,stem+".wav")));
+    }
+    public async Task SelectStem(int i,string stem)
+    {
+        RequireLocal(i);await Manual();await EndScratch(i);string? url=null;if(stem!="original"&&!stemUrls[i].TryGetValue(stem,out url))throw new IOException("Prvo pokreni razdvajanje i sačekaj oba kanala.");
+        await Engine.Script(i,$"window.localAudio.select({JsonSerializer.Serialize(url)},{JsonSerializer.Serialize(stem)})");
+    }
     public MixRecorder Recorder {get;}
     public void ShowStudio(){if(studio==null||studio.IsDisposed)studio=new StudioForm(this);studio.Show(this);studio.BringToFront();}
     public void ShowPerformance(){if(performance==null||performance.IsDisposed)performance=new PerformanceForm(this);performance.Show(this);performance.BringToFront();}
     public DjForm()
     {
         Recorder=new MixRecorder(this);
-        Text="TwoTabDJ Studio — 0.8.0";BackColor=Color.FromArgb(16,20,28);ForeColor=Ink;Font=new Font("Segoe UI",9);
+        Text="TwoTabDJ Studio — 0.9.0";BackColor=Color.FromArgb(16,20,28);ForeColor=Ink;Font=new Font("Segoe UI",9);
         AutoScaleMode=AutoScaleMode.Dpi;MinimumSize=new Size(980,690);
         Size=new Size(Math.Min(1180,Screen.PrimaryScreen!.WorkingArea.Width),Math.Min(800,Screen.PrimaryScreen.WorkingArea.Height));
         StartPosition=FormStartPosition.CenterScreen;
@@ -77,13 +104,14 @@ public sealed class DjForm : Form
         try{cues=JsonSerializer.Deserialize<Dictionary<string,CueBank>>(File.ReadAllText(cueFile))??new();}catch{cues=new();}
         var root=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=4,Padding=new Padding(14)};
         root.RowStyles.Add(new(SizeType.Absolute,55));root.RowStyles.Add(new(SizeType.Percent,100));root.RowStyles.Add(new(SizeType.Absolute,88));root.RowStyles.Add(new(SizeType.Absolute,30));
-        var top=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=6};top.ColumnStyles.Add(new(SizeType.Percent,100));foreach(int w in new[]{115,105,110,120,85})top.ColumnStyles.Add(new(SizeType.Absolute,w));
-        top.Controls.Add(new Label{Text="TwoTabDJ  /  STUDIO",Font=new Font("Segoe UI",20,FontStyle.Bold),Dock=DockStyle.Fill},0,0);
+        var top=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=7};top.ColumnStyles.Add(new(SizeType.Percent,100));foreach(int w in new[]{105,100,105,105,110,75})top.ColumnStyles.Add(new(SizeType.Absolute,w));
+        top.Controls.Add(new Label{Text="TwoTabDJ  /  STUDIO",Font=new Font("Segoe UI",17,FontStyle.Bold),Dock=DockStyle.Fill},0,0);
         Style(AutoButton,"AUTO DJ ↗");AutoButton.Enabled=false;AutoButton.Click+=(_,_)=>ShowAuto();top.Controls.Add(AutoButton,1,0);
         top.Controls.Add(Button("PERFORMANS",()=>{ShowPerformance();return Task.CompletedTask;}),2,0);
         top.Controls.Add(Button("AUDIO / MIDI",()=>{ShowStudio();return Task.CompletedTask;}),3,0);
-        top.Controls.Add(Button("YouTube prijava",async()=>await Engine.Login()),4,0);
-        top.Controls.Add(Button("Uputstvo",()=>{MessageBox.Show("1. Otvori pesme u karticama A i B.\n2. Ručno koristi PLAY, CUE, tempo, petlje i mikser.\n3. Za automatiku otvori AUTO DJ, ostavi jednu pesmu da svira, drugu pauziraj i stisni POČNI.\n\nHOT CUE: prvi klik pamti poziciju, sledeći je pušta. Desni klik nudi izmenu/brisanje. CUE vraća i pauzira.\n\nRučna komanda prekida automatiku. Zatvaranje AUTO DJ prozora je samo sakriva.\n\nPERFORMANS otvara 8 hot cue tačaka, skokove po ritmu, kvantizaciju, echo/reverb i pregled plana. Auto nema ograničenje 2:30.\n\nTalasi prikazuju poslednji analizirani deo. BPM/tonalitet su procene. YouTube petlje i Sync zavise od baferovanja. AUDIO / MIDI otvara izbor izlaza, preslušavanje, snimanje master miksa i povezivanje kontrolera. Snimanje je isključeno dok ga sam ne pokreneš.","TwoTabDJ — uputstvo");return Task.CompletedTask;}),5,0);
+        top.Controls.Add(Button("FAJLOVI / DJ",()=>{ShowTracks();return Task.CompletedTask;}),4,0);
+        top.Controls.Add(Button("YouTube prijava",async()=>await Engine.Login()),5,0);
+        top.Controls.Add(Button("Uputstvo",()=>{MessageBox.Show("1. Otvori pesme u karticama A i B.\n2. Ručno koristi PLAY, CUE, tempo, petlje i mikser.\n3. Za automatiku otvori AUTO DJ, ostavi jednu pesmu da svira, drugu pauziraj i stisni POČNI.\n\nHOT CUE: prvi klik pamti poziciju, sledeći je pušta. Desni klik nudi izmenu/brisanje. CUE vraća i pauzira.\n\nRučna komanda prekida automatiku. Zatvaranje AUTO DJ prozora je samo sakriva.\n\nPERFORMANS otvara 8 hot cue tačaka, skokove po ritmu, kvantizaciju, echo/reverb i pregled plana. Auto nema ograničenje 2:30.\n\nTalasi prikazuju poslednji analizirani deo. BPM/tonalitet su procene. YouTube petlje i Sync zavise od baferovanja. AUDIO / MIDI otvara izbor izlaza, preslušavanje, snimanje master miksa i povezivanje kontrolera. Snimanje je isključeno dok ga sam ne pokreneš.","TwoTabDJ — uputstvo");return Task.CompletedTask;}),6,0);
         var decks=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1};decks.ColumnStyles.Add(new(SizeType.Percent,50));decks.ColumnStyles.Add(new(SizeType.Percent,50));
         for(int i=0;i<2;i++)decks.Controls.Add(BuildDeck(i),i,0);
         var mixer=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=3,RowCount=2,BackColor=Surface,Padding=new Padding(8)};
@@ -95,8 +123,8 @@ public sealed class DjForm : Form
         root.Controls.Add(top,0,0);root.Controls.Add(decks,0,1);root.Controls.Add(mixer,0,2);root.Controls.Add(status,0,3);Controls.Add(root);
         status.Text="Otvaranje dve YouTube kartice…";
         refresh.Tick+=(_,_)=>RefreshState();
-        Shown+=async(_,_)=>{await Engine.Initialize();ready=Engine.Host?.Pages.Length==2;if(!ready)LastAction="Pokretanje nije uspelo: "+Engine.LastFailure;Activate();BringToFront();refresh.Start();if(Program.DjTest)await DjSelfTest.Run(this);if(Program.StudioTest)await StudioSelfTest.Run(this);};
-        FormClosing+=async(_,e)=>{if(closing)return;e.Cancel=true;closing=true;refresh.Stop();studio?.Shutdown();await Recorder.Stop();await Engine.Shutdown();Close();};
+        Shown+=async(_,_)=>{await Engine.Initialize();ready=Engine.Host?.Pages.Length==2;if(!ready)LastAction="Pokretanje nije uspelo: "+Engine.LastFailure;Activate();BringToFront();refresh.Start();if(Program.DjTest)await DjSelfTest.Run(this);if(Program.StudioTest)await StudioSelfTest.Run(this);if(Program.FileTest)await FileSelfTest.Run(this);};
+        FormClosing+=async(_,e)=>{if(closing)return;e.Cancel=true;closing=true;refresh.Stop();studio?.Shutdown();await Recorder.Stop();foreach(var service in Stems)service.Cancel();media?.Dispose();await Engine.Shutdown();Close();};
     }
     static void Style(Button b,string text){b.Text=text;b.Dock=DockStyle.Fill;b.FlatStyle=FlatStyle.Flat;b.FlatAppearance.BorderColor=Color.FromArgb(63,75,95);b.BackColor=Color.FromArgb(36,44,59);b.ForeColor=Ink;b.Margin=new Padding(3);b.UseVisualStyleBackColor=false;}
     Button Button(string text,Func<Task> action){var b=new Button();Style(b,text);b.Click+=async(_,_)=>await Act(action);return b;}
@@ -234,10 +262,10 @@ public sealed class DjForm : Form
             if(u.Id!=s.Id){u.Id=s.Id;u.Low.Value=u.Mid.Value=u.High.Value=u.Filter.Value=0;Echo[i]=Reverb[i]=0;}
             u.Title.Text=(i==0?"A":"B")+"  /  "+(s.Title.Length>0?s.Title.Replace("[A] ","").Replace("[B] ",""):"Otvori YouTube snimak");
             u.Info.Text=s.Ad?"REKLAMA — pripremi snimak posle reklame":$"{(s.BpmConfidence>=.4?$"≈ {s.Bpm:0.0} BPM":"BPM: čeka zvuk")}    ·    {(s.KeyConfidence>=.15?s.Key:"Tonalitet: —")}    ·    {(s.Paused?"PAUZA":"SVIRA")}";
-            u.Clock.Text=$"{Time(s.Time)}  /  {Time(s.Duration)}    ·    Preostalo {Time(s.Duration-s.Time)}    ·    poslednjih 6 s zvuka";
+            u.Clock.Text=$"{Time(s.Time)}  /  {Time(s.Duration)}    ·    Preostalo {Time(s.Duration-s.Time)}    ·    {(s.FullDuration>0?"ceo lokalni fajl":"poslednjih 6 s zvuka")}";
             if(!u.DragSeek)u.Seek.Value=(int)Math.Clamp(s.Duration>0?s.Time/s.Duration*10000:0,0,10000);
             u.Play.Text=s.Paused?"▶ PLAY":"Ⅱ PAUZA";u.Tempo.Value=(int)Math.Clamp(Math.Round((s.Rate-1)*100),-50,100);u.TempoText.Text=$"TEMPO {(s.Rate-1)*100:+0.0;-0.0;0.0}%";
-            u.Wave.Samples=s.Wave;u.Wave.Invalidate();u.FxText.Text=s.FxActive?"EQ uključen":(u.Low.Value!=0||u.Mid.Value!=0||u.High.Value!=0||u.Filter.Value!=0?"EQ čeka zvuk":"EQ isključen");
+            u.Wave.Samples=s.FullDuration>0?s.FullWave:s.Wave;u.Wave.Invalidate();u.FxText.Text=s.FxActive?"EQ uključen":(u.Low.Value!=0||u.Mid.Value!=0||u.High.Value!=0||u.Filter.Value!=0?"EQ čeka zvuk":"EQ isključen");
             var b=Bank(i);for(int k=0;k<4;k++){u.Hot[k].Text=b.Hot[k].HasValue?$"{k+1} · {Time(b.Hot[k]!.Value)}":"HOT "+(k+1);u.Hot[k].ForeColor=b.Hot[k].HasValue?u.Wave.Accent:Ink;}
             u.LoopText.Text=$"{Time(b.In)} — {Time(b.Out)}";u.Loop.BackColor=s.LoopEnabled?Color.FromArgb(23,112,91):Color.FromArgb(36,44,59);
         }

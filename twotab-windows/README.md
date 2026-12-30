@@ -59,3 +59,15 @@ Recording is explicit, streams bounded PCM packets from the actual direct/proces
 MIDI uses Windows winmm input and a message-only window. Connect an input, choose an action, click Nauči and move a pad or absolute CC control. Mapping persists by device name, channel, message family and controller/note number. Button actions use rising-edge detection; continuous control updates are coalesced. MIDI manual playback/mix control disarms Auto. MIDI clock/system messages, SysEx, HID, jog/scratch/DVS and relative encoders are not interpreted.
 
 Implementation references: https://learn.microsoft.com/en-us/windows/win32/api/mmeapi/nf-mmeapi-midiinopen and https://developer.chrome.com/blog/audiocontext-setsinkid . No proprietary DJ software code/models are copied.
+
+## 0.9.0 local files, scratch and neural separation
+
+FAJLOVI / DJ opens the local-file tools for each existing deck. Files are served by a loopback-only server with a random session URL token and an explicit registered-file allowlist. There is no directory browsing, remote file fetch, or modification of original files. WAV, MP3, FLAC, M4A/AAC, OGG/Opus, WebM and MP4 use the installed Chromium decoder; unsupported/corrupt codecs report an error. DRM formats are not supported.
+
+Full-file analysis is explicit and independent of playback. It decodes the selected local file, measures windows across its entire duration, builds a waveform overview and aggregates measured tempo/key/energy. It does not pretend to identify lyrics, verse/chorus semantics or every musical style perfectly. Maximum full-decode preparation duration is 30 minutes.
+
+Scratch is actual variable-rate, bidirectional PCM interpolation in an AudioWorklet, connected to the existing effects/meter/recording path. Hold and drag the scratch surface; release restores ordinary playback at the resulting position. This is mouse-controlled digital scratch, not DVS/HID hardware emulation. Local buffers only; no YouTube song extraction.
+
+Razdvoji vokal runs the bundled Spleeter 2-stems model locally through sherpa-onnx. Both model weights and the worker runtime are bundled; the user installs neither Python nor an inference service. Processing has cancel support and uses a low-priority worker. Original, Vokal and Instrumental load in the same existing deck; output WAVs and model report live under the application's LocalWork directory, accessible via the folder button. There is no quality guarantee on arbitrary songs. Legal notices and the worker's source are included in the extracted engine directory.
+
+Model source: https://github.com/deezer/spleeter (MIT), runtime https://github.com/k2-fsa/sherpa-onnx (Apache-2.0), pinned ONNX export https://huggingface.co/csukuangfj/sherpa-onnx-spleeter-2stems-fp16/tree/93ba771920ade509f8cbd6825b1a90856c797e08 . Build downloads only the two ONNX files, never the sample songs in upstream examples. Third-party dependency licenses are collected into the engine package.

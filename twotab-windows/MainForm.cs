@@ -7,6 +7,15 @@ namespace TwoTabDJ;
 
 public sealed class MediaState
 {
+    public bool Local {get;set;}
+    public bool Scratching {get;set;}
+    public bool ScratchPending {get;set;}
+    public double ScratchAt {get;set;}
+    public double FullProgress {get;set;}
+    public double FullDuration {get;set;}
+    public double FullBpm {get;set;}
+    public string FullKey {get;set;}="";
+    public double[] FullWave {get;set;}=[];
     public string Id { get; set; } = "";
     public string Title { get; set; } = "";
     public string Error { get; set; } = "";
@@ -141,7 +150,7 @@ public sealed class MainForm : Form
     public MainForm(bool hosted=false)
     {
         Hosted=hosted;
-        Text = "TwoTabDJ — Auto DJ 0.8.0";
+        Text = "TwoTabDJ — Auto DJ 0.9.0";
         Width = 1100; Height = 410; MinimumSize = new Size(840,380);
         BackColor = Color.FromArgb(22,23,29); ForeColor = Color.White;
         Font = new Font("Segoe UI", 10);
@@ -156,7 +165,7 @@ public sealed class MainForm : Form
         login.Click+=async(_,_)=>await Login();
         verify.Click+=async(_,_)=>{if(!VerificationRunning)await RunVerification();};
         copyResult.Click+=(_,_)=>{
-            var snapshot=$"TwoTabDJ 0.8.0 | AUTO={Auto} | stanje={Stage} | aktivna={Active} | prelazi={Completed} | {Host?.Version}\r\n"+
+            var snapshot=$"TwoTabDJ 0.9.0 | AUTO={Auto} | stanje={Stage} | aktivna={Active} | prelazi={Completed} | {Host?.Version}\r\n"+
                 string.Join("\r\n",Decks.Select((d,i)=>$"{(i==0?"A":"B")}: pauza={d.State.Paused}, reklama={d.State.Ad}, vreme={d.State.Time:0.0}/{d.State.Duration:0.0}, BPM={d.State.Bpm:0.0}, analiza={d.State.SampleSeconds:0.0}s, zvuk={d.State.Volume:0.00}, spremna={Ready(i)}"))+"\r\n"+LastFailure;
             Clipboard.SetText(snapshot+(verificationSummary.Length>0?"\r\n"+verificationSummary:""));MessageBox.Show("Stanje je kopirano. Možeš ga nalepiti u razgovor.","TwoTabDJ");
         };
@@ -209,7 +218,7 @@ public sealed class MainForm : Form
             await BindPages();
             readyOnce=true;timer.Start();
             if(Program.MixTest)await MixSelfTest.Run(this);
-            else if(Program.TestMode&&!Program.InteractiveTest&&!Program.DjTest&&!Program.StudioTest)await SelfTest.Run(this);
+            else if(Program.TestMode&&!Program.InteractiveTest&&!Program.DjTest&&!Program.StudioTest&&!Program.FileTest)await SelfTest.Run(this);
             else if(Program.InteractiveTest)
             {
                 bool passed=await RunVerification();
@@ -288,7 +297,7 @@ public sealed class MainForm : Form
             foreach(Control c in Controls)c.Enabled=true;
             await StopCore("");
             var reason=VerificationError.Contains("AUTHENTICATION REQUIRED") ? "YouTube traži prijavu. Klikni „YouTube prijava“, prijavi se, pa „Nastavi posle prijave“." : "Provera nije prošla. Klikni „Kopiraj rezultat“ i pošalji rezultat u razgovor.";
-            verificationSummary="TwoTabDJ 0.8.0 — "+(passed?"PROVERA USPEŠNA":"PROVERA NIJE PROŠLA")+"\r\n"+
+            verificationSummary="TwoTabDJ 0.9.0 — "+(passed?"PROVERA USPEŠNA":"PROVERA NIJE PROŠLA")+"\r\n"+
                 "Provere: "+VerificationChecks+"; prelazi: "+Completed+"; pregledač: "+Host.Version+"\r\n"+
                 (passed?"Automatski prelazi u obe strane, pauzirane početne tačke i preklapanje zvuka su potvrđeni.":reason)+
                 (VerificationError.Length>0?"\r\nDetalj: "+VerificationError.Split('\n')[0]:"");

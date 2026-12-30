@@ -2,7 +2,7 @@
   if(window!==window.top||window.__twoTabDJ||!['www.youtube.com','youtube.com','m.youtube.com','127.0.0.1','localhost'].includes(location.hostname))return;
   const slot='__SLOT__';
   let managed=false,gain=1,saved=null,pending=false,id='',revision=0,error='',audioError='',wasAd=false;
-  let ctx=null,stream=null,processor=null,source=null,sourceVideo=null,retryAt=0,lastMediaTime=-1,lastRate=1;
+  let ctx=null,stream=null,processor=null,source=null,captureInput=null,sourceVideo=null,retryAt=0,lastMediaTime=-1,lastRate=1;
   let lastPeak=0;let rhythm=new RhythmAnalyzer();let schedule=null;let scheduled=false;let cueFloor=0;
   const video=()=>document.querySelector('video.html5-main-video')||document.querySelector('video');
   const ad=()=>!!document.querySelector('.ad-showing,.ad-interrupting');
@@ -41,11 +41,33 @@
     fx.hp.frequency.setTargetAtTime(eq.filter>0?20*Math.pow(100,eq.filter):20,t,.02);
     fx.lp.frequency.setTargetAtTime(eq.filter<0?20000*Math.pow(.015,-eq.filter):20000,t,.02);
   }
+  let scratchNode=null,scratchPending=false,scratchSeq=0,scratchAt=0,scratchSpeed=0,scratchSaved=null;
+  async function scratchBegin(){
+    if(!window.localAudio)throw Error('Scratch je dostupan za učitani lokalni fajl.');
+    if(scratchPending||scratchNode)return;scratchPending=true;const seq=++scratchSeq;
+    try{
+      const b=await window.localAudio.scratchBuffer();if(seq!==scratchSeq)return;const v=video();
+      scratchSaved={paused:v.paused,fxWanted,muted:v.muted,volume:v.volume};scratchAt=v.currentTime;
+      if(!ctx){v.muted=true;await v.play();capture(v);if(!ctx){await new Promise(r=>setTimeout(r,150));capture(v);}v.pause();}
+      if(!ctx||!source)throw Error('Audio putanja nije spremna. Pusti fajl jednom pa ponovi.');
+      await ctx.resume();await ctx.audioWorklet.addModule(window.localAudio.base+'scratch-worklet.js');if(seq!==scratchSeq){scratchEnd();return;}
+      v.pause();v.muted=scratchSaved.muted;if(!managed)control(scratchSaved.muted?0:scratchSaved.volume);captureInput?.disconnect(source);
+      scratchNode=new AudioWorkletNode(ctx,'twotab-scratch',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2]});
+      scratchNode.port.onmessage=e=>scratchAt=e.data.position/b.sampleRate;
+      const channels=Array.from({length:Math.min(2,b.numberOfChannels)},(_,i)=>b.getChannelData(i).slice());
+      scratchNode.port.postMessage({data:channels,position:scratchAt*b.sampleRate,rate:b.sampleRate,speed:scratchSpeed},channels.map(x=>x.buffer));scratchNode.connect(source);
+      fxWanted=true;configureFx();fxActive=true;apply();
+    }catch(e){audioError=e.message;scratchEnd();}finally{scratchPending=false;}
+  }
+  function scratchEnd(){
+    scratchSeq++;scratchPending=false;if(scratchNode){scratchNode.disconnect();scratchNode.port.close();scratchNode=null;try{captureInput?.connect(source);}catch{}}
+    if(scratchSaved){const v=video(),previous=scratchSaved;scratchSaved=null;if(v){v.currentTime=Math.max(0,Math.min(v.duration-.01,scratchAt));fxWanted=previous.fxWanted;if(!fxWanted)dropFx();apply();if(!previous.paused)v.play().catch(e=>audioError=e.message);}}
+  }
   function rebaseRate(rate){if(Math.abs(lastRate-rate)>.0001){rhythm.rebaseRate(lastRate,rate);lastRate=rate;lastMediaTime=-1;}}
   function manualRate(value,keyLock=true){const v=video();if(v){if(!managed)control(v.muted?0:v.volume);v.preservesPitch=!!keyLock;v.playbackRate=Math.max(.5,Math.min(2,value));rebaseRate(v.playbackRate);}return state();}
 
   function release(){
-    clearTimeout(schedule);scheduled=false;loopEnabled=false;fxWanted=false;echoWet=reverbWet=0;dryLevel=1;dropFx();
+    scratchEnd();clearTimeout(schedule);scheduled=false;loopEnabled=false;fxWanted=false;echoWet=reverbWet=0;dryLevel=1;dropFx();
     const v=video();managed=false;
     if(v&&saved){v.volume=saved.volume;v.muted=saved.muted;v.playbackRate=saved.rate;v.preservesPitch=saved.pitch;}
     saved=null;
@@ -65,8 +87,8 @@
   }
   function disconnect(){
     studio.reset();dropFx();
-    try{processor?.disconnect();source?.disconnect();stream?.getTracks().forEach(t=>t.stop());ctx?.close();}catch{}
-    processor=source=stream=ctx=sourceVideo=null;lastMediaTime=-1;
+    try{processor?.disconnect();captureInput?.disconnect();source?.disconnect();stream?.getTracks().forEach(t=>t.stop());ctx?.close();}catch{}
+    processor=source=captureInput=stream=ctx=sourceVideo=null;lastMediaTime=-1;
   }
   function capture(v){
     if(v.paused||v.readyState<3||ad())return;
@@ -75,7 +97,7 @@
     disconnect();
     try{
       stream=v.captureStream();if(!stream.getAudioTracks().length)throw Error('Nema dostupnog audio toka');
-      sourceVideo=v;ctx=new AudioContext();source=ctx.createMediaStreamSource(stream);
+      sourceVideo=v;ctx=new AudioContext();captureInput=ctx.createMediaStreamSource(stream);source=ctx.createGain();captureInput.connect(source);
       // Independent read-only copy. Its output is silence; the original video audio is untouched.
       processor=ctx.createScriptProcessor(2048,1,1);
       processor.onaudioprocess=e=>{
@@ -98,14 +120,19 @@
     apply();capture(v);studio.tick();const measures=rhythm.result();
     measures.bpm/=v.playbackRate;measures.beatOrigin*=v.playbackRate;measures.accentOrigin*=v.playbackRate;if(measures.boundaryTime>=0)measures.boundaryTime*=v.playbackRate;
     let fxRms=0,outputPeak=v.paused||v.muted?0:lastPeak*v.volume;if(fxActive&&fx){const data=new Float32Array(512);fx.meter.getFloatTimeDomainData(data);fxRms=Math.sqrt(data.reduce((a,b)=>a+b*b,0)/512);outputPeak=data.reduce((a,b)=>Math.max(a,Math.abs(b)),0);}
+    const full=window.localAudio?.status();
+    if(full?.summary?.bpm&&measures.bpm===0){measures.bpm=full.summary.bpm;measures.bpmConfidence=full.summary.confidence;}
     const levels=rhythm.levels;const wave=[];for(let i=Math.max(0,levels.length-600);i<levels.length;i+=4)wave.push(levels[i]);
     return{id,revision,pending,hasVideo:true,title:document.querySelector('h1.ytd-watch-metadata')?.textContent?.trim()||document.title,
       paused:v.paused,ended:v.ended,seeking:v.seeking,time:v.currentTime,duration:Number.isFinite(v.duration)?v.duration:0,ready:v.readyState,
-      ad:ad(),error:v.error?.message||error,volume:managed?gain:v.volume,muted:fxActive?gain===0:v.muted,rate:v.playbackRate,controlled:managed,scheduled,loopStart,loopEnd,loopEnabled,loopCycles,fxWanted,fxActive,fxRms,outputPeak,echoWet,reverbWet,dryLevel,eq,wave,
+      ad:ad(),error:v.error?.message||error,volume:managed?gain:v.volume,muted:fxActive?gain===0:v.muted,rate:v.playbackRate,controlled:managed,scheduled,scratching:!!scratchNode,scratchPending,scratchAt,loopStart,loopEnd,loopEnabled,loopCycles,fxWanted,fxActive,fxRms,outputPeak,echoWet,reverbWet,dryLevel,eq,wave,
       blockReason:v.readyState===0&&/sign in to confirm you.re not a bot/i.test(document.body?.innerText||'')?'YouTube requires sign-in to confirm you are not a bot':'',
-      analysis:!!processor&&ctx?.state==='running',audioError,...measures};
+      local:!!window.localAudio,fullProgress:full?.progress||0,fullDuration:full?.summary?.duration||0,fullBpm:full?.summary?.bpm||0,fullKey:full?.summary?.key||'',fullWave:full?.overview||[],analysis:!!processor&&ctx?.state==='running',audioError,...measures};
   }
   window.__twoTabDJ={state,studio,
+    scratchStart(){audioError='';scratchBegin().catch(e=>audioError=e.message);return state();},
+    scratchRate(speed){scratchSpeed=Math.max(-4,Math.min(4,speed));scratchNode?.port.postMessage({speed:scratchSpeed});return state();},
+    scratchStop(){scratchEnd();return state();},
     gain(value){control(value);return state();},
     manualRate,
     pitchLock(enabled){const v=video();if(v){if(!managed)control(v.muted?0:v.volume);v.preservesPitch=!!enabled;}return state();},
