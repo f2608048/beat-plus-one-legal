@@ -42,3 +42,7 @@ const stretched=measure(t=>{const p=60/124.8,q=t%p,k=Math.floor(t/p);return q<.0
 assert(Math.abs(stretched.bpm/1.04-120)<2,'alternating stretched transients retain the native pulse rather than its half-tempo');
 assert(stretched.beatConfidence>.4,'grid phase has its own confidence measurement');
 console.log('PASS: fractional-rate alternating pulses reject half-tempo locking');
+
+const jittered=measure(t=>{const p=60/124.8,k=Math.round(t/p),q=t-(k*p+(k%2?.012:-.012));return q>=0&&q<.055?(k%2?.25:.45)*Math.exp(-q*65)*Math.sin(2*Math.PI*1000*t):0;},20);
+assert(Math.abs(jittered.bpm/1.04-120)<2,'onset timing jitter does not cause half-tempo locking');
+console.log('PASS: shifted stretched calibration transients preserve native pulse');

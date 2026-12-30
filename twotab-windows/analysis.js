@@ -44,8 +44,11 @@ class RhythmAnalyzer {
   tempo(){
     const n=this.levels.length;if(n<800)return;
     // Positive energy change gives a drum/onset envelope, independent of loudness.
-    const x=new Float64Array(n);let mean=0;
-    for(let i=2;i<n;i++){x[i]=Math.max(0,this.levels[i]-this.levels[i-2]);mean+=x[i];}mean/=n;
+    const raw=new Float64Array(n),x=new Float64Array(n);let mean=0;
+    for(let i=2;i<n;i++)raw[i]=Math.max(0,this.levels[i]-this.levels[i-2]);
+    // A symmetric 30 ms onset window tolerates browser pitch-lock transient
+    // jitter without introducing a phase delay or changing the media clock.
+    for(let i=1;i<n-1;i++){x[i]=(raw[i-1]+2*raw[i]+raw[i+1])/4;mean+=x[i];}mean/=n;
     let variance=0;for(let i=0;i<n;i++){x[i]-=mean;variance+=x[i]*x[i];}
     if(variance<1e-8){this.bpm=0;this.bpmConfidence=0;return;}
     const scores=[];
@@ -59,21 +62,22 @@ class RhythmAnalyzer {
     if(max<.38){this.bpm=0;this.bpmConfidence=Math.max(0,max);return;}
     // Prefer the shortest strongly supported period, reducing half-tempo locking.
     for(let lag=32;lag<best;lag++)if(scores[lag]>=max*.91&&scores[lag]>=scores[lag-1]&&scores[lag]>=scores[lag+1]){best=lag;break;}
-    // Time stretching can alternate transient strength. Check a supported
-    // half-period before locking onto every second pulse (octave error).
-    if(best>=64){
-      const center=Math.round(best/2);let half=center;
-      for(const k of [center-1,center+1])if(k>=32&&scores[k]>scores[half])half=k;
-      if(scores[half]>=Math.max(.6,max*.75)&&scores[half]>=scores[half-1]&&scores[half]>=scores[half+1])best=half;
-    }
     const l=scores[best-1]||0,c=scores[best],r=scores[best+1]||0;
     const delta=Math.max(-.5,Math.min(.5,.5*(l-r)/(l-2*c+r||1)));
-    const period=(best+delta)/100;
-    let re=0,im=0,w=0,count=0;
-    for(let i=2;i<n-2;i++)if(x[i]>0&&x[i]>=x[i-1]&&x[i]>=x[i+1]){const a=2*Math.PI*this.times[i]/period;re+=x[i]*Math.cos(a);im+=x[i]*Math.sin(a);w+=x[i];count++;}
-    const concentration=Math.hypot(re,im)/(w||1);
-    // Tempo repetition and beat phase are different measurements. Ambiguous
-    // phase must disable grid alignment, not erase a strongly measured tempo.
+    let period=(best+delta)/100;
+    const phaseFor=p=>{
+      let re=0,im=0,w=0,count=0;
+      for(let i=2;i<n-2;i++)if(x[i]>0&&x[i]>=x[i-1]&&x[i]>=x[i+1]){const a=2*Math.PI*this.times[i]/p;re+=x[i]*Math.cos(a);im+=x[i]*Math.sin(a);w+=x[i];count++;}
+      return {re,im,count,concentration:Math.hypot(re,im)/(w||1)};
+    };
+    let phase=phaseFor(period);
+    if(best>=64){
+      const half=phaseFor(period/2);
+      // Every-second-pulse locking cancels beat phase. Accept its half-period
+      // only when the observed onsets strongly support that phase instead.
+      if(half.concentration>=.55&&half.concentration>phase.concentration*1.3){period/=2;phase=half;}
+    }
+    const {re,im,count,concentration}=phase;
     this.periodBpm=60/period;this.beatConfidence=Math.min(1,concentration*1.5);
     this.bpmConfidence=Math.min(1,Math.max(0,c));
     if(count<8||this.bpmConfidence<.4){this.bpm=0;return;}
