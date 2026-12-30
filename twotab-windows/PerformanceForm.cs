@@ -13,6 +13,7 @@ public sealed class PerformanceForm : Form
     readonly System.Windows.Forms.Timer refresh=new(){Interval=180};
     readonly SemaphoreSlim actions=new(1,1);
     bool updating;
+    string notice="";long noticeUntil;
     public PerformanceForm(DjForm owner)
     {
         this.owner=owner;Text="TwoTabDJ — Performans i plan prelaza";Size=new Size(970,650);MinimumSize=new Size(860,650);
@@ -31,7 +32,7 @@ public sealed class PerformanceForm : Form
     }
     async Task Act(Func<Task> action)
     {
-        await actions.WaitAsync();try{await action();}catch(Exception e){plans.Text=e.Message;}finally{actions.Release();}
+        await actions.WaitAsync();try{await action();}catch(Exception e){notice=e.Message;noticeUntil=MainForm.Now+5000;plans.Text=notice;}finally{actions.Release();}
     }
     static TableLayoutPanel Row(params Control[] controls)
     {
@@ -82,6 +83,7 @@ public sealed class PerformanceForm : Form
                 string.Join("\n",options.Take(3).Select((x,i)=>$"{i+1}. {x.Plan.Name} · {x.Plan.Seconds:0.0} s — {x.Plan.Reason}"))+"\n"+(f.Auto?f.PlanSummary:"POČNI ostaje obavezan. Alternative su procene prema analiziranom delu snimaka.");
         }
         else plans.Text="Pripremi dve kartice. Ovde se prikazuju izvodljive kombinacije prelaza i razlog izbora.\nKvantizacija i skokovi koriste izmeren ritam; ne izmišljaju mrežu kada tempo nije dostupan.\nMerač prikazuje vrh signala u programu, ne jačinu fizičkih zvučnika.";
+        if(MainForm.Now<noticeUntil)plans.Text=notice+"\n\n"+plans.Text;
         updating=false;
     }
 }

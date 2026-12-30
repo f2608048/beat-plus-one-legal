@@ -1,4 +1,4 @@
-# TwoTabDJ Studio 0.7.0 — musical timing and performance controls preview
+# TwoTabDJ Studio 0.7.1 — musical timing and performance controls preview
 
 Standalone Windows x64 EXE; needs installed normal Chrome/Edge. Close the previous app before opening. No extension, Developer Mode or separate .NET installation.
 
