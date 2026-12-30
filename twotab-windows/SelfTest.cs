@@ -74,6 +74,18 @@ static class SelfTest
             Assert(f.LastFailure=="","No controller failure");
             if(Program.LocalTest)
             {
+                f.Auto=false;
+                var audioBefore=f.Decks[0].AudioTicks;
+                var epochBefore=f.Decks[0].Epoch;
+                await f.Decks[0].Page!.Navigate(url);
+                await f.Decks[0].Page!.Focus();
+                await Wait(()=>f.Decks[0].Epoch>epochBefore&&f.Decks[0].State.Usable,20,"Active page reloads");
+                await f.Command(0,"play()");
+                await Wait(()=>f.Decks[0].State.Volume>.99&&f.Decks[0].AudioTicks>audioBefore+2,20,"Active audio gain recovers after full page reload");
+                await Wait(()=>f.Ready(1,true),20,"Consumed video is available for an explicit manual replay");
+                Assert(!f.Ready(1),"Consumed video remains unavailable to automatic replay");
+                await f.StartTransition(true);
+                await Wait(()=>f.Completed==3,20,"Explicit manual replay completes a real browser crossfade");
                 await f.Script(0,"localStorage.setItem('twotab-test','profile-kept')");
                 await f.SuspendControl();var oldPort=f.Host!.Port;var profile=f.Host.ProfilePath;
                 await f.Host.BeginLogin();
