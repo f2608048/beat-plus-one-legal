@@ -75,6 +75,7 @@ static class DjSelfTest
             Check(MainForm.AutoLimitSeconds==150,"Auto DJ retains 2:30 ceiling");
             ui.Activate();ui.RefreshState();await Task.Delay(400);
             Check(ui.DeckUi.All(d=>d.Play.Visible&&d.Hot.All(h=>h.Visible)&&d.Low.Visible&&d.Wave.Height>=20),"Native DJ layout exposes transport, hot cues, EQ and waveform");
+            Check(ui.DeckUi.All(d=>d.ResetEq.Parent!.ClientRectangle.Contains(d.ResetEq.Bounds)&&d.ResetEq.Height>=24),"EQ reset label and full button fit inside the visible control row");
             using(var bmp=new Bitmap(ui.Width,ui.Height)){ui.DrawToBitmap(bmp,new Rectangle(Point.Empty,ui.Size));bmp.Save(Path.Combine(Program.TestPath,"dj-console.png"),ImageFormat.Png);}
             ui.TopMost=true;ui.Activate();await Task.Delay(400);
             try{using var screen=new Bitmap(ui.Width,ui.Height);using var g=Graphics.FromImage(screen);g.CopyFromScreen(ui.Location,Point.Empty,ui.Size);screen.Save(Path.Combine(Program.TestPath,"dj-screen.png"),ImageFormat.Png);}catch{}

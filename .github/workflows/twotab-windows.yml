@@ -67,7 +67,7 @@ jobs:
         if: always() && steps.local.outcome == 'success' && steps.dj.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: TwoTabDJ-0.5.1-preview
+          name: TwoTabDJ-0.5.2-preview
           path: publish/TwoTabDJ.exe
           retention-days: 7
       - name: Publish explicitly labelled preview download
@@ -76,8 +76,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          Copy-Item publish/TwoTabDJ.exe publish/TwoTabDJ-0.5.1.exe
+          Copy-Item publish/TwoTabDJ.exe publish/TwoTabDJ-0.5.2.exe
           $hash = (Get-FileHash publish/TwoTabDJ.exe -Algorithm SHA256).Hash.ToLowerInvariant()
           "SHA256: $hash" | Add-Content twotab-windows/TEST_BUILD_NOTES.md
-          gh release create twotab-dj-0.5.1 publish/TwoTabDJ-0.5.1.exe --target $env:GITHUB_SHA --prerelease --title "TwoTabDJ Studio 0.5.1 — DJ console and Auto DJ" --notes-file twotab-windows/TEST_BUILD_NOTES.md
+          gh release create twotab-dj-0.5.2 publish/TwoTabDJ-0.5.2.exe --target $env:GITHUB_SHA --prerelease --title "TwoTabDJ Studio 0.5.2 — DJ console and Auto DJ" --notes-file twotab-windows/TEST_BUILD_NOTES.md
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

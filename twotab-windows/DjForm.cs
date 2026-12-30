@@ -35,7 +35,7 @@ public sealed class DeckUi
     public TextBox Search=new();
     public TrackBar Seek=new(),Tempo=new(),Volume=new(),Low=new(),Mid=new(),High=new(),Filter=new();
     public CheckBox KeyLock=new(){Text="Čuvaj tonalitet",Checked=true,AutoSize=true};
-    public Button Play=new(),Cue=new(),SetCue=new(),Loop=new(),Sync=new();
+    public Button Play=new(),Cue=new(),SetCue=new(),Loop=new(),Sync=new(),ResetEq=new();
     public Button[] Hot=new Button[4];
     public WaveView Wave=new();
     public string Id="";
@@ -60,7 +60,7 @@ public sealed class DjForm : Form
     public string LastAction {get;private set;}="";
     public DjForm()
     {
-        Text="TwoTabDJ Studio — 0.5.1";BackColor=Color.FromArgb(16,20,28);ForeColor=Ink;Font=new Font("Segoe UI",9);
+        Text="TwoTabDJ Studio — 0.5.2";BackColor=Color.FromArgb(16,20,28);ForeColor=Ink;Font=new Font("Segoe UI",9);
         AutoScaleMode=AutoScaleMode.Dpi;MinimumSize=new Size(980,690);
         Size=new Size(Math.Min(1180,Screen.PrimaryScreen!.WorkingArea.Width),Math.Min(800,Screen.PrimaryScreen.WorkingArea.Height));
         StartPosition=FormStartPosition.CenterScreen;
@@ -96,6 +96,7 @@ public sealed class DjForm : Form
     TableLayoutPanel Row(params Control[] controls)
     {
         var p=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=controls.Length,RowCount=1,Margin=Padding.Empty};
+        p.RowStyles.Add(new RowStyle(SizeType.Percent,100));
         foreach(var c in controls){p.ColumnStyles.Add(new(SizeType.Percent,100f/controls.Length));c.Dock=DockStyle.Fill;p.Controls.Add(c);}return p;
     }
     static Label Label(string text)=>new(){Text=text,Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft};
@@ -129,7 +130,7 @@ public sealed class DjForm : Form
         p.Controls.Add(Row(u.TempoText,u.Tempo,u.KeyLock,Button("RESET",()=>SetTempo(i,1))),0,10);
         foreach(var b in new[]{u.Low,u.Mid,u.High})Slider(b,-12,12,0);Slider(u.Filter,-100,100,0);
         foreach(var b in new[]{u.Low,u.Mid,u.High,u.Filter})b.Scroll+=async(_,_)=>{if(!updating)await Act(()=>ApplyFx(i));};
-        var resetEq=Button("RESET EQ",()=>ResetFx(i));
+        var resetEq=Button("RESET EQ",()=>ResetFx(i));u.ResetEq=resetEq;
         resetEq.Paint+=(_,e)=>TextRenderer.DrawText(e.Graphics,resetEq.Text,resetEq.Font,resetEq.ClientRectangle,resetEq.ForeColor,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine);
         var fx=Row(EqColumn("LOW",u.Low),EqColumn("MID",u.Mid),EqColumn("HIGH",u.High),EqColumn("FILTER",u.Filter),resetEq);p.Controls.Add(fx,0,11);
         Slider(u.Volume,0,100,100);u.Volume.Scroll+=async(_,_)=>{if(!updating)await Act(ApplyMix);};u.FxText.AutoEllipsis=true;
