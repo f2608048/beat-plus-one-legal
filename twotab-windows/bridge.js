@@ -3,7 +3,7 @@
   const slot='__SLOT__';
   let managed=false,gain=1,saved=null,pending=false,id='',revision=0,error='',audioError='',wasAd=false;
   let ctx=null,stream=null,processor=null,source=null,sourceVideo=null,retryAt=0,lastMediaTime=-1;
-  let rhythm=new RhythmAnalyzer();let schedule=null;let scheduled=false;
+  let rhythm=new RhythmAnalyzer();let schedule=null;let scheduled=false;let cueFloor=0;
   const video=()=>document.querySelector('video.html5-main-video')||document.querySelector('video');
   const ad=()=>!!document.querySelector('.ad-showing,.ad-interrupting');
   function release(){
@@ -66,9 +66,9 @@
     pause(){clearTimeout(schedule);scheduled=false;video()?.pause();return state();},
     play(){error='';video()?.play().catch(e=>error=e.message);return state();},
     seek(t){const v=video();if(v)v.currentTime=t;return state();},
-    nudge(delta){const v=video();if(v&&managed&&gain===0&&!ad())v.currentTime=Math.max(0,v.currentTime+Math.max(-.25,Math.min(.25,delta)));return state();},
+    nudge(delta){const v=video();if(v&&managed&&gain===0&&!ad())v.currentTime=Math.max(cueFloor,v.currentTime+Math.max(-.25,Math.min(.25,delta)));return state();},
     rate(value){const v=video();if(v&&managed){v.preservesPitch=true;v.playbackRate=Math.max(.94,Math.min(1.06,value));}return state();},
-    playAfter(delay){clearTimeout(schedule);scheduled=true;schedule=setTimeout(()=>{scheduled=false;video()?.play().catch(e=>error=e.message);},Math.max(0,Math.min(3000,delay)));return state();}
+    playAfter(delay){clearTimeout(schedule);cueFloor=video()?.currentTime||0;scheduled=true;schedule=setTimeout(()=>{scheduled=false;video()?.play().catch(e=>error=e.message);},Math.max(0,Math.min(3000,delay)));return state();}
   };
   document.addEventListener('yt-navigate-start',()=>{pending=true;});
   document.addEventListener('yt-navigate-finish',()=>{pending=false;});
