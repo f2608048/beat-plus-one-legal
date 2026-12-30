@@ -60,7 +60,7 @@ public sealed class DjForm : Form
     public string LastAction {get;private set;}="";
     public DjForm()
     {
-        Text="TwoTabDJ Studio — 0.6.0";BackColor=Color.FromArgb(16,20,28);ForeColor=Ink;Font=new Font("Segoe UI",9);
+        Text="TwoTabDJ Studio — 0.6.1";BackColor=Color.FromArgb(16,20,28);ForeColor=Ink;Font=new Font("Segoe UI",9);
         AutoScaleMode=AutoScaleMode.Dpi;MinimumSize=new Size(980,690);
         Size=new Size(Math.Min(1180,Screen.PrimaryScreen!.WorkingArea.Width),Math.Min(800,Screen.PrimaryScreen.WorkingArea.Height));
         StartPosition=FormStartPosition.CenterScreen;

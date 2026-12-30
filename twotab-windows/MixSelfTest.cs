@@ -39,6 +39,15 @@ static class MixSelfTest
                 Check(f.Auto&&f.Active==1&&f.Decks[0].State.Paused,"Auto stays armed after "+scenario.Item3);
             }
             await f.StopAutomation();
+            for(int i=0;i<2;i++){int n=i;await f.Decks[i].Page!.Navigate(origin+"bass.html?v=bass&bridge=1");await f.Decks[i].Page!.Focus();await Wait(()=>f.Decks[n].State.Id=="bass"&&f.Decks[n].State.Usable,"Bridge fixture ready "+i);await f.Command(i,$"seek({(i==0?40:0)})");await f.Command(i,"play()");}
+            await Wait(()=>f.Decks.All(d=>d.State.SampleSeconds>=12&&d.State.BpmConfidence>.55&&d.State.TempoStability>.7),"Sparse bass rhythm measured for emergency bridge",20);
+            await f.Command(1,"pause()");await f.Command(1,"seek(2)");await Wait(()=>f.CanArm(out _),"Bridge pair ready to arm");Check(await f.StartAutomation(),"Bridge automation explicitly armed");
+            await f.Command(1,"play()");await Wait(()=>f.Decks[0].State.LoopEnabled,"Sparse outgoing tail loops while next deck is being prepared",12);
+            int loopCount=f.Decks[0].State.LoopCycles;await Wait(()=>f.Decks[0].State.LoopCycles>loopCount,"Emergency bridge executes an actual browser loop",5);
+            int bridgeCompleted=f.Completed;await f.Command(1,"pause()");await f.Command(1,"seek(2)");
+            await Wait(()=>f.Completed==bridgeCompleted+1,"Bridge switches automatically when next actual content is paused",15);
+            Check(!f.Decks[0].State.LoopEnabled&&f.Auto,"Bridge loop is removed and automation remains armed");
+            await f.StopAutomation();
             await f.Decks[0].Page!.Navigate(origin+"noise.html?v=noise");await f.Decks[0].Page!.Focus();await Wait(()=>f.Decks[0].State.Id=="noise"&&f.Decks[0].State.Usable,"Noise fixture ready for effect tails");
             await f.Command(0,"play()");await f.Command(0,"mixFx(0,0,0,0,0.4,0,0.25,1,true)");
             await Wait(()=>f.Decks[0].State.FxActive&&f.Decks[0].State.FxRms>.001,"Echo graph receives actual signal");await Task.Delay(900);

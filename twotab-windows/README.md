@@ -1,4 +1,4 @@
-# TwoTabDJ Studio 0.6.0 — manual DJ console + Auto DJ
+# TwoTabDJ Studio 0.6.1 — manual DJ console + Auto DJ
 
 The normal executable opens a native Windows manual DJ console. Its AUTO DJ button opens the existing automation panel as a second window using the same two Chrome/Edge tabs and browser profile. Closing that panel hides it; closing the main console closes the app-owned browser. The actual YouTube pages remain in normal Chrome/Edge, not embedded webviews. No extension or Developer Mode is required. A compatible installed Chrome or Edge is required.
 
@@ -32,7 +32,7 @@ If no earlier musical/ending transition has started, automation initiates one at
 Native DJ test: TwoTabDJ.exe --self-test-dj-local <directory>
 
 
-## Adaptive transition planner (0.6.0)
+## Adaptive transition planner (0.6.1)
 The main AUTO DJ button and POČNI are disabled until there is exactly one actual audible playing video, a valid loaded paused next video with remaining duration, no advertisement/error/seeking, and an executable plan. Already armed Auto DJ can always be opened/stopped even while the next track is not ready. State is revalidated on Start. Preview readiness is read-only and does not change either player.
 
 Streaming measurements now include recent RMS, averaged bass/mid/high spectral power, spectral flatness, active-sound density, tempo stability, recurring accent periods where evidence exists, and sustained energy boundaries. No verse/chorus labels, lyrics or vocal identity are invented. Equal pulses do not imply a meter; noise and sparse transients are excluded from key labeling. Rhythm/key estimates remain estimates from sampled segments.

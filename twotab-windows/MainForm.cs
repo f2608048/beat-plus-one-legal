@@ -119,7 +119,8 @@ public sealed class MainForm : Form
     public TransitionPlan? Plan;
     public readonly List<string> AppliedPlans=[];
     double incomingGain=1,outgoingGain=1;
-    bool effectsReady,bridgeLoop;
+    bool effectsReady,effectsRequested,bridgeLoop;
+    long effectsAt;
     long bridgeAt;
     string bridgeKey="",bridgeUsedKey="";
     public double PhaseErrorMs;
@@ -136,7 +137,7 @@ public sealed class MainForm : Form
     public MainForm(bool hosted=false)
     {
         Hosted=hosted;
-        Text = "TwoTabDJ — Auto DJ 0.6.0";
+        Text = "TwoTabDJ — Auto DJ 0.6.1";
         Width = 1100; Height = 410; MinimumSize = new Size(840,380);
         BackColor = Color.FromArgb(22,23,29); ForeColor = Color.White;
         Font = new Font("Segoe UI", 10);
@@ -151,7 +152,7 @@ public sealed class MainForm : Form
         login.Click+=async(_,_)=>await Login();
         verify.Click+=async(_,_)=>{if(!VerificationRunning)await RunVerification();};
         copyResult.Click+=(_,_)=>{
-            var snapshot=$"TwoTabDJ 0.6.0 | AUTO={Auto} | stanje={Stage} | aktivna={Active} | prelazi={Completed} | {Host?.Version}\r\n"+
+            var snapshot=$"TwoTabDJ 0.6.1 | AUTO={Auto} | stanje={Stage} | aktivna={Active} | prelazi={Completed} | {Host?.Version}\r\n"+
                 string.Join("\r\n",Decks.Select((d,i)=>$"{(i==0?"A":"B")}: pauza={d.State.Paused}, reklama={d.State.Ad}, vreme={d.State.Time:0.0}/{d.State.Duration:0.0}, BPM={d.State.Bpm:0.0}, analiza={d.State.SampleSeconds:0.0}s, zvuk={d.State.Volume:0.00}, spremna={Ready(i)}"))+"\r\n"+LastFailure;
             Clipboard.SetText(snapshot+(verificationSummary.Length>0?"\r\n"+verificationSummary:""));MessageBox.Show("Stanje je kopirano. Možeš ga nalepiti u razgovor.","TwoTabDJ");
         };
@@ -282,7 +283,7 @@ public sealed class MainForm : Form
             foreach(Control c in Controls)c.Enabled=true;
             await StopCore("");
             var reason=VerificationError.Contains("AUTHENTICATION REQUIRED") ? "YouTube traži prijavu. Klikni „YouTube prijava“, prijavi se, pa „Nastavi posle prijave“." : "Provera nije prošla. Klikni „Kopiraj rezultat“ i pošalji rezultat u razgovor.";
-            verificationSummary="TwoTabDJ 0.6.0 — "+(passed?"PROVERA USPEŠNA":"PROVERA NIJE PROŠLA")+"\r\n"+
+            verificationSummary="TwoTabDJ 0.6.1 — "+(passed?"PROVERA USPEŠNA":"PROVERA NIJE PROŠLA")+"\r\n"+
                 "Provere: "+VerificationChecks+"; prelazi: "+Completed+"; pregledač: "+Host.Version+"\r\n"+
                 (passed?"Automatski prelazi u obe strane, pauzirane početne tačke i preklapanje zvuka su potvrđeni.":reason)+
                 (VerificationError.Length>0?"\r\nDetalj: "+VerificationError.Split('\n')[0]:"");
@@ -499,7 +500,7 @@ public sealed class MainForm : Form
         if(bridgeLoop){await Command(Active,"loop(0,0,false)");bridgeLoop=false;}
         outgoingGain=a.Volume;incomingGain=Math.Clamp(outputGain*Plan.GainTrim,0,1);
         fadeSeconds=Math.Min(Plan.Seconds,Math.Max(.18,a.Duration-a.Time-.4));
-        effectsReady=false;double rate=Plan.Rate,delay=0;
+        effectsReady=false;effectsRequested=false;double rate=Plan.Rate,delay=0;
         syncA=a;syncB=b;syncRate=rate;syncCorrections=0;PhaseErrorMs=0;previousPhaseError=previousNudge=0;
         if(Plan.Sync)
         {
@@ -522,7 +523,7 @@ public sealed class MainForm : Form
         {
             if(!b.State.Paused&&!b.State.Seeking&&b.State.Ready>=3&&b.State.Time>cue+.12)
             {
-                if(Plan?.Sync==true&&syncA?.Bpm>0&&syncB?.Bpm>0)
+                if(!effectsRequested&&Plan?.Sync==true&&syncA?.Bpm>0&&syncB?.Bpm>0)
                 {
                     double p=60/(syncA.Bpm*syncA.Rate);
                     double phaseA=Mod(a.State.Time-syncA.BeatOrigin,60/syncA.Bpm)/syncA.Rate;
@@ -540,8 +541,9 @@ public sealed class MainForm : Form
                 }
                 if(Plan!=null&&(Plan.BassSwap||Plan.Filter>0||Plan.MidDuck!=0||Plan.Echo>0||Plan.Reverb>0))
                 {
-                    await Command(Active,"mixFx(0,0,0,0,0,0,0.5,1,true)");await Command(incoming,"mixFx(0,0,0,0,0,0,0.5,1,true)");
+                    if(!effectsRequested){await Command(Active,"mixFx(0,0,0,0,0,0,0.5,1,true)");await Command(incoming,"mixFx(0,0,0,0,0,0,0.5,1,true)");effectsRequested=true;effectsAt=Now;}
                     await ReadStates();effectsReady=a.State.FxActive&&b.State.FxActive;
+                    if(!effectsReady&&Now-effectsAt<1200&&a.State.Duration-a.State.Time>.6)return;
                     if(!effectsReady){await ResetEffects();Plan=Plan with{Kind="fade",Name="Kratko pretapanje",Reason="Direktno pretapanje bez dodatne audio obrade.",Seconds=1.5,BassSwap=false,Filter=0,MidDuck=0,Echo=0,Reverb=0};fadeSeconds=Math.Min(fadeSeconds,1.5);}
                 }
                 AppliedPlans.Add((effectsReady?"fx:":"gain:")+(Plan?.Kind??"fade"));
