@@ -1,12 +1,12 @@
-Ovo je **probni program za automatsku proveru**, a ne konačna YouTube-proverena verzija.
+TwoTabDJ 0.4.0 — probna verzija sa ručnim početkom i automatskim nastavkom.
 
-Preuzmi `TwoTabDJ-Provera.exe` i otvori ga. Ne traži instalaciju .NET-a, ekstenziju ni Developer Mode. Koristi postojeći Chrome ili Edge i svoj zaseban profil.
+1. Preuzmi i otvori TwoTabDJ.exe. Program otvara svoje dve Chrome/Edge kartice i čeka.
+2. Pripremi snimke, sačekaj reklame, ostavi jednu karticu da svira, a drugu pauziraj na željenom mestu.
+3. Pritisni POČNI jednom. Posle toga biraš i pauziraš nove snimke samo u slobodnoj kartici; automatika ostaje uključena.
 
-Po pokretanju otvara dve kartice i proverava prelaze na govornom YouTube snimku. Ne menjaj kartice dok traje test. Ako traži prijavu, klikni „YouTube prijava“, prijavi se u običnom prozoru pregledača i klikni „Nastavi posle prijave“. Provera će se ponoviti.
+Pre POČNI nema automatskog utišavanja, pauziranja, menjanja brzine ni prelaza. Obe kartice smeju da rade. Program ne smatra reklamu spremnim snimkom. Sledeći pripremljeni snimak može da analizira bez zvuka do 14 sekundi, pa ga vraća na tvoju početnu tačku.
 
-Na kraju prikazuje uspeh ili konkretnu prepreku. Dugme „Kopiraj rezultat“ kopira kratak izveštaj koji možeš da pošalješ u razgovor. Ne šalje automatski lozinke, kolačiće, profil ni rezultate. Posle uspešnog testa isti program možeš da koristiš za izbor svojih snimaka.
+Ugrađeni su procena BPM-a, ritma, energije i tonaliteta, prilagođavanje trajanja prelaza i blago usklađivanje bliskih tempa uz očuvanje visine tona. Analiza je iz dostupnog segmenta, nije potpuna analiza cele pesme niti garancija savršenog beatmatch-a. Kada ritam nije dostupan, prelaz se automatski pravi pred kraj trenutnog snimka. Nema prelaska samo zato što je prošlo pet sekundi.
 
-Windows automatizovana provera obuhvata stvaran program i Chrome, oba smera prelaza, tačne pauzirane početke, preklapanje zvuka, staru karticu bez zvuka, zaštitu od automatskog vraćanja, obnovu zvuka posle osvežavanja i ručno ponavljanje. YouTube je u prethodnoj CI proveri tražio prijavu; zbog toga se ovaj fajl izdaje kao dijagnostička probna verzija uz izričitu saglasnost korisnika.
-
-EXE nije digitalno potpisan. Ne označava se kao potpuno proveren konačni proizvod.
+Ovo je probna verzija. Windows/Chrome provere koriste kalibracione signale i simulirano stanje reklame. Stvarni YouTube je na CI računaru ranije zahtevao prijavu. EXE nije digitalno potpisan. Ne instalira ekstenziju i ne zahteva Developer Mode ni zasebnu instalaciju .NET-a.
 

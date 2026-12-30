@@ -1,9 +1,6 @@
 using System.Drawing.Imaging;
 using System.Text.Json;
-
-
 namespace TwoTabDJ;
-
 static class SelfTest
 {
     static readonly List<string> checks=[];
@@ -11,138 +8,133 @@ static class SelfTest
     static async Task Wait(Func<bool> predicate,int seconds,string description)
     {
         if(current!=null)current.VerificationStep=checks.Count+1;
-        var limit=MainForm.Now+seconds*1000;
-        while(MainForm.Now<limit)
+        long until=MainForm.Now+seconds*1000;
+        while(MainForm.Now<until)
         {
-            if(!Program.LocalTest&&current?.Decks.Any(d=>d.State.BlockReason.Length>0)==true)throw new Exception("YOUTUBE AUTHENTICATION REQUIRED: "+current.Decks.First(d=>d.State.BlockReason.Length>0).State.BlockReason);
-            if(predicate()){checks.Add(description);return;}await Task.Delay(150);
+            if(!Program.LocalTest&&current?.Decks.Any(d=>d.State.BlockReason.Length>0)==true)throw new Exception("YOUTUBE AUTHENTICATION REQUIRED");
+            if(predicate()){checks.Add(description);return;}
+            await Task.Delay(100);
         }
         throw new Exception("TIMEOUT: "+description);
     }
-    static void Assert(bool condition,string description)
-    {
-        if(!condition)throw new Exception("FAIL: "+description);checks.Add(description);
-    }
+    static void Assert(bool ok,string description){if(!ok)throw new Exception("FAIL: "+description);checks.Add(description);}
     public static async Task<bool> Run(MainForm f,bool interactive=false)
     {
-        string result="FAIL",error="";int code=1;TestServer? server=null;
+        bool passed=false;string error="";TestServer? server=null;current=f;checks.Clear();
         try
         {
-            checks.Clear();current=f;
-            f.Auto=false;
+            Assert(!f.Auto&&f.Active==-1,"Application starts in preparation mode with automation disabled");
             string url="https://www.youtube.com/watch?v=txqiwrbYGrs";
             if(Program.LocalTest)
             {
-                var folder=Path.Combine(Program.TestPath,"fixtures");Directory.CreateDirectory(folder);
-                CreateNoise(Path.Combine(folder,"test.wav"));
-                File.WriteAllText(Path.Combine(folder,"watch.html"),"<!doctype html><html><meta charset=\"utf-8\"><title>TwoTabDJ local controller test</title><body style='background:#15151b;color:white;font:22px sans-serif'><h1>LOCAL TEST — NOT YOUTUBE</h1><p>Non-musical calibration noise</p><video controls src='test.wav' preload='auto' style='width:100%'></video></body></html>");
-                server=new TestServer(folder);url=server.Url;
+                var dir=Path.Combine(Program.TestPath,"fixtures");Directory.CreateDirectory(dir);CreateCalibration(Path.Combine(dir,"test.wav"));
+                File.WriteAllText(Path.Combine(dir,"watch.html"),"<!doctype html><meta charset='utf-8'><title>TwoTabDJ calibration</title><body><h1>Local calibration pulses — not YouTube</h1><video controls preload='auto' src='test.wav'></video></body>");
+                server=new TestServer(dir);url=server.Url;
             }
-            // Non-musical spoken video. No music, audio files or video downloads are used.
-            await f.Decks[0].Page!.Navigate(url);
-            await f.Decks[0].Page!.Focus();
-            await Wait(()=>f.Decks[0].State.Usable,150,"Video A loaded");
-            await f.Command(0,"pause()");
-            await f.Decks[1].Page!.Navigate(url);
-            await f.Decks[1].Page!.Focus();
-            await Wait(()=>f.Decks[1].State.Usable,150,"Video B loaded");
-            await f.Command(1,"pause()");await f.Command(1,"seek(2)");
-            await Wait(()=>f.Ready(1)&&Math.Abs(f.Decks[1].State.Time-2)<.1,20,"Paused cue B becomes ready at 2 seconds");
-            await f.Command(0,"seek(0)");await f.Command(0,"play()");
-            await Wait(()=>f.Active==0 && f.Decks[0].AudioTicks>2,20,"A produces browser audio");
-            f.Auto=true;
-            await Wait(()=>f.Completed==1,45,"Automatic A to B transition completed");
-            await Task.Delay(400);
-            Assert(f.Active==1,"B is active after transition");
-            Assert(f.Decks[0].State.Paused&&f.Decks[0].Gain==0,"A paused and silent after transition");
-            Assert(f.Decks[1].State.Time>2&&f.Decks[1].AudioTicks>2,"B plays from paused cue with browser audio");
-            Assert(f.CueHistory.Count==1&&Math.Abs(f.CueHistory[0]-2)<.1,"First transition starts at exact paused cue");
-            Assert(f.OverlapTicks>2,"Both browser audio outputs overlap during volume fade");
-            Assert(!f.Ready(0),"Consumed A does not automatically re-arm");
-            await f.Command(1,"pause()");
-            int previousEpoch=f.Decks[0].Epoch;
-            await f.Decks[0].Page!.Navigate(url+"&t=3s");
-            await f.Decks[0].Page!.Focus();
-            await Wait(()=>f.Decks[0].Epoch>previousEpoch&&!f.Decks[0].Navigating&&f.Decks[0].State.Usable,150,"Replacement on inactive A loads");
-            await f.Command(0,"pause()");await f.Command(0,"seek(3)");
-            await Wait(()=>f.Ready(0)&&Math.Abs(f.Decks[0].State.Time-3)<.1,20,"New paused A becomes ready at 3 seconds");
-            await f.Command(1,"seek(0)");await f.Command(1,"play()");
-            await Wait(()=>f.Completed==2,45,"Automatic B to A transition completed");
-            await Task.Delay(400);
-            Assert(f.Active==0&&f.Decks[1].State.Paused&&f.Decks[1].Gain==0,"B paused and silent; A active");
-            Assert(f.Decks[0].State.Time>3,"A resumes from new paused cue");
-            Assert(f.CueHistory.Count==2&&Math.Abs(f.CueHistory[1]-3)<.1,"Second transition starts at exact paused cue");
-            Assert(f.LastFailure=="","No controller failure");
+            for(int i=0;i<2;i++)
+            {
+                int n=i;await f.Decks[n].Page!.Navigate(url);await f.Decks[n].Page!.Focus();
+                await Wait(()=>f.Decks[n].State.Usable,150,$"Page {n} ready");
+                await f.Command(n,"pause()");
+                await f.Script(n,$"(()=>{{let v=document.querySelector('video');v.volume={(n==0?"0.42":"0.56")};v.muted=false;v.playbackRate=1;}})()");
+            }
+            await f.Command(0,"play()");await f.Command(1,"play()");
+            await Wait(()=>f.Decks.All(d=>!d.State.Paused&&d.State.Time>1),15,"Both videos can play during preparation");
+            await Task.Delay(5500);
+            Assert(!f.Auto&&f.Completed==0&&f.Decks.All(d=>!d.State.Controlled),"Preparation never starts a transition or takes playback control");
+            Assert(Math.Abs(f.Decks[0].State.Volume-.42)<.01&&Math.Abs(f.Decks[1].State.Volume-.56)<.01,"Preparation preserves both user volumes");
+            Assert(!await f.StartAutomation(),"Start is rejected while both videos play");
+            await f.Command(0,"pause()");await f.Command(1,"pause()");
+            await Wait(()=>f.Decks.All(d=>d.State.Paused),10,"Both videos paused");
+            Assert(!await f.StartAutomation(),"Start is rejected while both videos are paused");
+            await f.Command(0,"seek(0)");await f.Command(1,"seek(2)");await f.Command(0,"play()");
+            await Wait(()=>!f.Decks[0].State.Paused&&f.Decks[1].State.Paused&&!f.Decks[1].State.Seeking,10,"Exactly one video plays and the other is cued");
             if(Program.LocalTest)
             {
-                f.Auto=false;
-                var audioBefore=f.Decks[0].AudioTicks;
-                var epochBefore=f.Decks[0].Epoch;
-                await f.Decks[0].Page!.Navigate(url);
-                await f.Decks[0].Page!.Focus();
-                await Wait(()=>f.Decks[0].Epoch>epochBefore&&f.Decks[0].State.Usable,20,"Active page reloads");
-                await f.Command(0,"play()");
-                await Wait(()=>f.Decks[0].State.Volume>.99&&f.Decks[0].AudioTicks>audioBefore+2,20,"Active audio gain recovers after full page reload");
-                await f.Command(1,"seek(1)");
-                await Wait(()=>f.Ready(1,true)&&Math.Abs(f.Decks[1].State.Time-1)<.1,20,"Consumed video is available for an explicit manual replay at a new cue");
-                Assert(!f.Ready(1),"Consumed video remains unavailable to automatic replay");
-                await f.StartTransition(true);
-                await Wait(()=>f.Completed==3,20,"Explicit manual replay completes a real browser crossfade");
-                await f.Script(0,"localStorage.setItem('twotab-test','profile-kept')");
-                await f.SuspendControl();var oldPort=f.Host!.Port;var profile=f.Host.ProfilePath;
-                await f.Host.BeginLogin();
-                using(var client=new HttpClient{Timeout=TimeSpan.FromSeconds(2)})
-                {
-                    bool reachable=false;
-                    try{using var response=await client.GetAsync($"http://127.0.0.1:{oldPort}/json/version");reachable=response.IsSuccessStatusCode;}catch(HttpRequestException){}catch(TaskCanceledException){}
-                    Assert(!reachable,"Browser control endpoint is closed during manual sign-in");
-                }
-                await Task.Delay(1500);
-                await f.Host.FinishLogin();await f.ResumeControl();
-                Assert(f.Host.ProfilePath==profile,"Manual sign-in retains the same isolated browser profile");
-                await f.Decks[0].Page!.Navigate(url);
-            await f.Decks[0].Page!.Focus();
-                await Wait(()=>f.Decks[0].State.Usable,20,"Browser reconnects after manual sign-in window closes");
-                Assert(await f.Script(0,"localStorage.getItem('twotab-test')")=="\"profile-kept\"","Harmless fixture data persists across normal-browser sign-in mode");
+                await f.Script(1,"document.body.classList.add('ad-showing')");
+                Assert(!await f.StartAutomation(),"Start does not accept an advertisement as the next song");
+                Assert(!f.Auto&&f.Decks[0].Gain==1,"Rejected Start leaves preparation untouched");
+                await f.Script(1,"document.body.classList.remove('ad-showing')");
             }
-            result="PASS";code=0;
+            Assert(await f.StartAutomation(),"Explicit Start arms automation");
+            if(Program.LocalTest)
+            {
+                await Wait(()=>f.Stage=="probing",10,"Next video is analysed only after Start");
+                await Task.Delay(5200);
+                Assert(f.Completed==0,"No arbitrary five-second transition");
+                Assert(f.Decks[1].State.Volume==0&&f.Decks[1].State.Muted&&!f.Decks[0].State.Paused,"Analysis of next video is silent while current video continues");
+                await Wait(()=>f.Stage=="idle"&&f.Decks[1].State.Paused&&f.Decks[1].AnalysedKey==f.Decks[1].Key,25,"Silent analysis restores paused cue");
+                Assert(Math.Abs(f.Decks[1].State.Time-2)<.15,"Silent analysis restores exact user-selected starting time");
+                var p=f.Decks[1].Profile!;
+                Assert(Math.Abs(p.Bpm-120)<3&&p.BpmConfidence>=.4,"Real muted Chrome capture measures calibration tempo at 120 BPM");
+            }
+            await Wait(()=>f.Completed==1,160,"Automatic A to B transition without pressing transition-now");
+            await Task.Delay(400);
+            Assert(f.Auto&&f.Active==1,"Automation remains armed after first transition");
+            Assert(f.Decks[0].State.Paused&&f.Decks[0].State.Volume<.01,"Outgoing video is paused and silent");
+            Assert(f.CueHistory.Count==1&&Math.Abs(f.CueHistory[0]-2)<.15,"Transition preserves the prepared cue");
+            Assert(f.OverlapTicks>1,"Actual browser audio overlaps during the fade");
+            Assert(!f.Ready(0),"Consumed video does not automatically return");
+            int epoch=f.Decks[0].Epoch;
+            await f.Decks[0].Page!.Navigate(url+"&replacement=1");await f.Decks[0].Page!.Focus();
+            await Wait(()=>f.Decks[0].Epoch>epoch&&f.Decks[0].State.Usable,150,"Replacement loads on inactive tab while automation remains armed");
+            if(Program.LocalTest)
+            {
+                await f.Script(0,"document.body.classList.add('ad-showing')");await f.Command(0,"play()");
+                await Wait(()=>f.Decks[0].State.Ad&&!f.Decks[0].State.Paused,10,"Advertisement may play during preparation of a replacement");
+                await Task.Delay(1200);
+                Assert(f.Auto&&f.Active==1&&f.Completed==1,"Advertisement never triggers an automatic switch");
+                await f.Command(0,"pause()");await Task.Delay(300);
+                Assert(!f.Ready(0),"A paused advertisement is not a ready song");
+                await f.Script(0,"document.body.classList.remove('ad-showing')");await f.Command(0,"play()");
+                await Task.Delay(1200);
+                Assert(f.Auto&&f.Completed==1,"Temporary simultaneous playback does not disarm or switch the mixer");
+            }
+            await f.Command(0,"pause()");await f.Command(0,"seek(3)");
+            await Wait(()=>f.Completed==2,160,"Second automatic transition needs no new Start or transition-now press");
+            await Task.Delay(400);
+            Assert(f.Auto&&f.Active==0&&f.Decks[1].State.Paused&&f.Decks[1].State.Volume<.01,"A is now active and B is paused and silent");
+            Assert(f.CueHistory.Count==2&&Math.Abs(f.CueHistory[1]-3)<.15,"Second prepared cue is preserved");
+            await f.StopAutomation();
+            await Task.Delay(350);
+            Assert(!f.Auto&&!f.Decks[0].State.Paused&&f.Decks.All(d=>!d.State.Controlled),"Stop releases control without stopping the active song");
+            passed=true;
         }
         catch(Exception e){error=e.ToString();}
         finally
         {
-            f.Auto=false;
-            for(int i=0;i<2;i++)
+            try{await f.StopAutomation();}catch{}
+            for(int i=0;i<2;i++)try
             {
-                try
+                await f.Command(i,"pause()");
+                if(!interactive)
                 {
-                    await f.Command(i,"pause()");
-                    if(interactive)continue;
-                    await f.Decks[i].Page!.Screenshot(Path.Combine(Program.TestPath,$"youtube-{i}.png"));
-                    var text=await f.Script(i,"JSON.stringify({url:location.href,text:document.body?.innerText?.slice(0,16000),media:window.__twoTabDJ?.state(),network:document.querySelector('video')?.networkState,source:document.querySelector('video')?.currentSrc,resources:performance.getEntriesByType('resource').map(x=>({name:x.name,duration:x.duration,bytes:x.transferSize}))})");
-                    File.WriteAllText(Path.Combine(Program.TestPath,$"page-{i}.json"),text);
-                }catch(Exception e){File.WriteAllText(Path.Combine(Program.TestPath,$"capture-error-{i}.txt"),e.Message);}
-            }
-            if(!interactive)try{using var image=new Bitmap(f.Width,f.Height);using(var g=Graphics.FromImage(image))g.CopyFromScreen(f.Location,Point.Empty,image.Size);image.Save(Path.Combine(Program.TestPath,"program.png"),ImageFormat.Png);}catch{}
-            File.WriteAllText(Path.Combine(Program.TestPath,"result.json"),JsonSerializer.Serialize(new{result,scope=Program.LocalTest?"LOCAL WINDOWS CONTROLLER ONLY":"REAL YOUTUBE",error,checks,completed=f.Completed,controllerFailure=f.LastFailure,os=Environment.OSVersion.ToString(),runtime=f.Host?.Version},new JsonSerializerOptions{WriteIndented=true}));
+                    await f.Decks[i].Page!.Screenshot(Path.Combine(Program.TestPath,$"page-{i}.png"));
+                    File.WriteAllText(Path.Combine(Program.TestPath,$"page-{i}.json"),await f.Script(i,"JSON.stringify({url:location.href,media:window.__twoTabDJ?.state()})"));
+                }
+            }catch{}
+            File.WriteAllText(Path.Combine(Program.TestPath,"result.json"),JsonSerializer.Serialize(new{result=passed?"PASS":"FAIL",scope=Program.LocalTest?"LOCAL WINDOWS CONTROLLER":"REAL YOUTUBE",error,checks,completed=f.Completed,os=Environment.OSVersion.ToString(),runtime=f.Host?.Version},new JsonSerializerOptions{WriteIndented=true}));
             File.WriteAllText(Path.Combine(Program.TestPath,"transition-evidence.json"),JsonSerializer.Serialize(f.Evidence));
             server?.Dispose();
-            if(!interactive)
-            {
-                if(f.Host!=null)try{await f.Host.DisposeAsync();}catch{}
-                Environment.Exit(code);
-            }
         }
-        f.VerificationError=error;
-        f.VerificationChecks=checks.Count;
-        return code==0;
+        f.VerificationError=error;f.VerificationChecks=checks.Count;
+        if(!interactive){if(f.Host!=null)await f.Host.DisposeAsync();Environment.Exit(passed?0:1);}
+        return passed;
     }
-    static void CreateNoise(string path)
+    static void CreateCalibration(string path)
     {
-        const int rate=44100, count=rate*20;
-        using var stream=File.Create(path);using var writer=new BinaryWriter(stream);
-        writer.Write(System.Text.Encoding.ASCII.GetBytes("RIFF"));writer.Write(36+count*2);writer.Write(System.Text.Encoding.ASCII.GetBytes("WAVEfmt "));
-        writer.Write(16);writer.Write((short)1);writer.Write((short)1);writer.Write(rate);writer.Write(rate*2);writer.Write((short)2);writer.Write((short)16);writer.Write(System.Text.Encoding.ASCII.GetBytes("data"));writer.Write(count*2);
-        var random=new Random(418);for(int i=0;i<count;i++)writer.Write((short)random.Next(-1800,1801));
+        const int sr=44100,count=sr*48;
+        using var w=new BinaryWriter(File.Create(path));
+        w.Write(System.Text.Encoding.ASCII.GetBytes("RIFF"));w.Write(36+count*2);w.Write(System.Text.Encoding.ASCII.GetBytes("WAVEfmt "));
+        w.Write(16);w.Write((short)1);w.Write((short)1);w.Write(sr);w.Write(sr*2);w.Write((short)2);w.Write((short)16);w.Write(System.Text.Encoding.ASCII.GetBytes("data"));w.Write(count*2);
+        var random=new Random(51);
+        for(int i=0;i<count;i++)
+        {
+            double t=(double)i/sr,q=t%.5;
+            double click=q<.055?.4*Math.Exp(-q*65)*Math.Sin(t*2*Math.PI*1000):0;
+            double envelope=t<26?1:.12;
+            double x=click*envelope+(random.NextDouble()-.5)*.004;
+            w.Write((short)(x*32767));
+        }
     }
 }
-

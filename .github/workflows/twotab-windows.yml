@@ -1,4 +1,4 @@
-name: TwoTabDJ Chrome Windows verification
+name: TwoTabDJ preparation and musical analysis verification
 on:
   push:
     branches: [twotab-dj-windows-build]
@@ -13,6 +13,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Verify streaming DSP with calibration signals
+        run: node twotab-windows/analysis.test.cjs
       - name: Prepare audio service
         shell: pwsh
         run: Start-Service Audiosrv
@@ -22,29 +24,18 @@ jobs:
         run: |
           dotnet publish TwoTabDJ.csproj -c Release -o ../publish
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Verify actual Chrome crossfades and sign-in isolation
+      - name: Verify preparation, ads, silent tempo analysis and repeated automatic transitions
         id: local
         shell: pwsh
         run: |
           New-Item -ItemType Directory evidence/local -Force
           $out = Join-Path $PWD 'evidence/local'
           $p = Start-Process publish/TwoTabDJ.exe -ArgumentList @('--self-test-interactive-local', $out) -PassThru
-          if (-not $p.WaitForExit(240000)) { $p.Kill(); throw 'Local controller test timeout' }
+          if (-not $p.WaitForExit(420000)) { $p.Kill(); throw 'Local controller test timeout' }
           Get-Content evidence/local/result.json -ErrorAction SilentlyContinue
           Get-Content evidence/local/interactive-result.json -ErrorAction SilentlyContinue
           Get-Content evidence/local/startup-error.txt -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { throw 'Local Chrome controller test failed' }
-      - name: Verify actual YouTube playback and crossfades
-        id: youtube
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          $out = Join-Path $PWD 'evidence'
-          $p = Start-Process publish/TwoTabDJ.exe -ArgumentList @('--self-test', $out) -PassThru
-          if (-not $p.WaitForExit(300000)) { $p.Kill(); throw 'YouTube test timeout' }
-          Get-Content evidence/result.json -ErrorAction SilentlyContinue
-          Get-Content evidence/startup-error.txt -ErrorAction SilentlyContinue
-          if ($p.ExitCode -ne 0) { throw 'YouTube end-to-end test did not pass' }
       - name: Save verification evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -62,17 +53,17 @@ jobs:
         if: always() && steps.local.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: TwoTabDJ-0.3.1-diagnostic
+          name: TwoTabDJ-0.4.0-preview
           path: publish/TwoTabDJ.exe
           retention-days: 7
-      - name: Publish explicitly labelled diagnostic download
+      - name: Publish explicitly labelled preview download
         if: always() && steps.local.outcome == 'success'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          Copy-Item publish/TwoTabDJ.exe publish/TwoTabDJ-Provera.exe
-          $hash = (Get-FileHash publish/TwoTabDJ-Provera.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          Get-Item publish/TwoTabDJ.exe
+          $hash = (Get-FileHash publish/TwoTabDJ.exe -Algorithm SHA256).Hash.ToLowerInvariant()
           "SHA256: $hash" | Add-Content twotab-windows/TEST_BUILD_NOTES.md
-          gh release create twotab-dj-provera-0.3.1 publish/TwoTabDJ-Provera.exe --target $env:GITHUB_SHA --prerelease --title "TwoTabDJ 0.3.1 — automatska provera na tvom Windows-u" --notes-file twotab-windows/TEST_BUILD_NOTES.md
+          gh release create twotab-dj-0.4.0 publish/TwoTabDJ.exe --target $env:GITHUB_SHA --prerelease --title "TwoTabDJ 0.4.0 — Počni, priprema i analiza" --notes-file twotab-windows/TEST_BUILD_NOTES.md
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

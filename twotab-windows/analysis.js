@@ -1,0 +1,86 @@
+/* Local streaming measurements only; no network, recording or source extraction. */
+class RhythmAnalyzer {
+  constructor(){this.reset();}
+  reset(){
+    this.levels=[];this.times=[];this.ring=new Float64Array(8192);this.ringPos=0;this.total=0;
+    this.sum=0;this.hopCount=0;this.lastEstimate=0;this.lastSpectrum=0;this.chroma=new Float64Array(12);
+    this.seconds=0;this.bpm=0;this.bpmConfidence=0;this.beatOrigin=0;this.key='';this.keyIndex=-1;this.keyMinor=false;this.keyConfidence=0;this.rms=0;this.average=0;this.lowEnergy=false;
+  }
+  process(data,sr,endTime){
+    const hop=Math.round(sr/100),base=endTime-data.length/sr;
+    for(let i=0;i<data.length;i++){
+      const x=data[i];this.ring[this.ringPos]=x;this.ringPos=(this.ringPos+1)%8192;this.total++;this.sum+=x*x;this.hopCount++;
+      if(this.hopCount>=hop){
+        const rms=Math.sqrt(this.sum/this.hopCount);this.sum=0;this.hopCount=0;
+        this.rms=rms;this.average=this.average?this.average*.992+rms*.008:rms;
+        this.levels.push(rms);this.times.push(base+i/sr);
+        if(this.levels.length>3000){this.levels.shift();this.times.shift();}
+      }
+    }
+    this.seconds=this.total/sr;
+    const tail=this.levels.slice(-40);const recent=tail.reduce((a,b)=>a+b,0)/Math.max(1,tail.length);
+    this.lowEnergy=this.average>.001&&recent<this.average*.48;
+    if(this.seconds-this.lastSpectrum>=.5&&this.total>=8192){this.spectrum(sr);this.lastSpectrum=this.seconds;}
+    if(this.seconds-this.lastEstimate>=1){this.tempo();this.detectKey();this.lastEstimate=this.seconds;}
+  }
+  tempo(){
+    const n=this.levels.length;if(n<800)return;
+    // Positive energy change gives a drum/onset envelope, independent of loudness.
+    const x=new Float64Array(n);let mean=0;
+    for(let i=2;i<n;i++){x[i]=Math.max(0,this.levels[i]-this.levels[i-2]);mean+=x[i];}mean/=n;
+    let variance=0;for(let i=0;i<n;i++){x[i]-=mean;variance+=x[i]*x[i];}
+    if(variance<1e-8){this.bpm=0;this.bpmConfidence=0;return;}
+    const scores=[];
+    for(let lag=31;lag<=100;lag++){
+      let ab=0,aa=0,bb=0;
+      for(let i=lag;i<n;i++){ab+=x[i]*x[i-lag];aa+=x[i]*x[i];bb+=x[i-lag]*x[i-lag];}
+      scores[lag]=ab/Math.sqrt(aa*bb||1);
+    }
+    let best=0;for(let lag=32;lag<100;lag++)if(scores[lag]>scores[best]||!best)best=lag;
+    const max=scores[best];
+    if(max<.38){this.bpm=0;this.bpmConfidence=Math.max(0,max);return;}
+    // Prefer the shortest strongly supported period, reducing half-tempo locking.
+    for(let lag=32;lag<best;lag++)if(scores[lag]>=max*.91&&scores[lag]>=scores[lag-1]&&scores[lag]>=scores[lag+1]){best=lag;break;}
+    const l=scores[best-1]||0,c=scores[best],r=scores[best+1]||0;
+    const delta=Math.max(-.5,Math.min(.5,.5*(l-r)/(l-2*c+r||1)));
+    const period=(best+delta)/100;
+    let re=0,im=0,w=0,count=0;
+    for(let i=2;i<n-2;i++)if(x[i]>0&&x[i]>=x[i-1]&&x[i]>=x[i+1]){const a=2*Math.PI*this.times[i]/period;re+=x[i]*Math.cos(a);im+=x[i]*Math.sin(a);w+=x[i];count++;}
+    const concentration=Math.hypot(re,im)/(w||1);
+    this.bpmConfidence=Math.min(1,Math.max(0,c)*Math.min(1,concentration*1.5));
+    if(count<8||this.bpmConfidence<.4){this.bpm=0;return;}
+    this.bpm=60/period;this.beatOrigin=((Math.atan2(im,re)/(2*Math.PI)*period)%period+period)%period;
+  }
+  spectrum(sr){
+    const n=8192,re=new Float64Array(n),im=new Float64Array(n);
+    for(let i=0;i<n;i++)re[i]=this.ring[(this.ringPos+i)%n]*(.5-.5*Math.cos(2*Math.PI*i/(n-1)));
+    for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){const t=re[i];re[i]=re[j];re[j]=t;}}
+    for(let len=2;len<=n;len*=2){const a=-2*Math.PI/len,wr=Math.cos(a),wi=Math.sin(a);for(let start=0;start<n;start+=len){let ur=1,ui=0;for(let j=0;j<len/2;j++){const p=start+j,q=p+len/2,tr=re[q]*ur-im[q]*ui,ti=re[q]*ui+im[q]*ur;re[q]=re[p]-tr;im[q]=im[p]-ti;re[p]+=tr;im[p]+=ti;const z=ur*wr-ui*wi;ui=ur*wi+ui*wr;ur=z;}}}
+    const mag=new Float64Array(n/2);for(let i=0;i<mag.length;i++)mag[i]=Math.hypot(re[i],im[i]);
+    const frame=new Float64Array(12);
+    for(let i=Math.ceil(100*n/sr);i<Math.min(mag.length-1,Math.floor(3500*n/sr));i++){
+      if(mag[i]<=mag[i-1]||mag[i]<mag[i+1]||mag[i]<.02)continue;
+      const l=Math.log(mag[i-1]+1e-12),c=Math.log(mag[i]+1e-12),r=Math.log(mag[i+1]+1e-12);
+      const d=Math.max(-.5,Math.min(.5,.5*(l-r)/(l-2*c+r||1)));
+      const midi=69+12*Math.log2((i+d)*sr/n/440),note=Math.round(midi);
+      const weight=Math.pow(mag[i],.65)*Math.exp(-8*(midi-note)**2);
+      frame[(note%12+12)%12]+=weight;
+    }
+    const sum=frame.reduce((a,b)=>a+b,0);if(sum>0)for(let i=0;i<12;i++)this.chroma[i]=this.chroma[i]*.96+frame[i]/sum*.04;
+  }
+  detectKey(){
+    if(this.seconds<8)return;
+    const major=[6.35,2.23,3.48,2.33,4.38,4.09,2.52,5.19,2.39,3.66,2.29,2.88];
+    const minor=[6.33,2.68,3.52,5.38,2.6,3.53,2.54,4.75,3.98,2.69,3.34,3.17];
+    const m=this.chroma.reduce((a,b)=>a+b,0)/12;let vv=0;for(const v of this.chroma)vv+=(v-m)**2;
+    const sorted=[...this.chroma].sort((a,b)=>b-a);if(vv<1e-7||sorted[2]<(sorted[0]||1)*.12){this.key='';this.keyIndex=-1;return;}
+    const matches=[];
+    for(let mode=0;mode<2;mode++){const p=mode?minor:major,pm=p.reduce((a,b)=>a+b,0)/12;for(let root=0;root<12;root++){let dot=0,pv=0;for(let i=0;i<12;i++){const q=p[(i-root+12)%12]-pm;dot+=(this.chroma[i]-m)*q;pv+=q*q;}matches.push({root,mode,score:dot/Math.sqrt(vv*pv)});}}
+    matches.sort((a,b)=>b.score-a.score);const a=matches[0],margin=a.score-matches[1].score;
+    this.keyConfidence=Math.max(0,Math.min(1,a.score*Math.min(1,margin/.12)));
+    if(a.score<.65||margin<.035){this.key='';this.keyIndex=-1;return;}
+    this.keyIndex=a.root;this.keyMinor=!!a.mode;this.key=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'][a.root]+(a.mode?' mol':' dur');
+  }
+  result(){return {sampleSeconds:this.seconds,bpm:this.bpm,bpmConfidence:this.bpmConfidence,beatOrigin:this.beatOrigin,key:this.key,keyIndex:this.keyIndex,keyMinor:this.keyMinor,keyConfidence:this.keyConfidence,rms:this.rms,average:this.average,lowEnergy:this.lowEnergy};}
+}
+if(typeof module!=='undefined')module.exports=RhythmAnalyzer;
