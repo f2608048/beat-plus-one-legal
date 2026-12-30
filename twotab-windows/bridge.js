@@ -66,6 +66,7 @@
     pause(){clearTimeout(schedule);scheduled=false;video()?.pause();return state();},
     play(){error='';video()?.play().catch(e=>error=e.message);return state();},
     seek(t){const v=video();if(v)v.currentTime=t;return state();},
+    nudge(delta){const v=video();if(v&&managed&&gain===0&&!ad())v.currentTime=Math.max(0,v.currentTime+Math.max(-.25,Math.min(.25,delta)));return state();},
     rate(value){const v=video();if(v&&managed){v.preservesPitch=true;v.playbackRate=Math.max(.94,Math.min(1.06,value));}return state();},
     playAfter(delay){clearTimeout(schedule);scheduled=true;schedule=setTimeout(()=>{scheduled=false;video()?.play().catch(e=>error=e.message);},Math.max(0,Math.min(3000,delay)));return state();}
   };
