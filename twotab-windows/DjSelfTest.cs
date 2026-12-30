@@ -1,0 +1,77 @@
+using System.Drawing.Imaging;
+using System.Text.Json;
+namespace TwoTabDJ;
+static class DjSelfTest
+{
+    public static async Task Run(DjForm ui)
+    {
+        var f=ui.Engine;var checks=new List<string>();string error="";TestServer? server=null;
+        void Check(bool condition,string message){if(!condition)throw new Exception(message);checks.Add(message);}
+        async Task Wait(Func<bool> predicate,string message,int seconds=12)
+        {
+            long end=MainForm.Now+seconds*1000;
+            while(MainForm.Now<end){if(predicate()){checks.Add(message);return;}await Task.Delay(100);}
+            throw new Exception("Timeout: "+message);
+        }
+        try
+        {
+            var dir=Path.Combine(Program.TestPath,"fixtures");Directory.CreateDirectory(dir);SelfTest.CreateCalibration(Path.Combine(dir,"test.wav"));
+            File.WriteAllText(Path.Combine(dir,"watch.html"),"<!doctype html><title>Local DJ calibration</title><video controls preload='auto' src='test.wav'></video>");
+            server=new TestServer(dir);
+            for(int i=0;i<2;i++){int n=i;await f.Decks[i].Page!.Navigate(server.Url+(i==1?"&deck=b":""));await f.Decks[i].Page!.Focus();await Wait(()=>f.Decks[n].State.Usable,"Deck ready "+i);}
+            Check(!f.Auto&&f.Decks.All(d=>!d.State.Controlled),"Opening DJ console does not arm Auto or alter playback");
+            ui.Activate();ui.DeckUi[0].Play.PerformClick();
+            await Wait(()=>!f.Decks[0].State.Paused&&f.Decks[0].State.Time>1,"Native PLAY button starts A");
+            ui.DeckUi[0].Play.PerformClick();await Wait(()=>f.Decks[0].State.Paused,"Native PAUSE button pauses A");
+            await ui.Seek(0,3);await Wait(()=>Math.Abs(f.Decks[0].State.Time-3)<.15&&!f.Decks[0].State.Seeking,"Seek follows slider target");
+            ui.DeckUi[0].SetCue.PerformClick();await Wait(()=>Math.Abs(ui.Bank(0).Cue-3)<.15,"Native cue-store button saves position");
+            await ui.Seek(0,8);await Wait(()=>f.Decks[0].State.Time>7.9,"Moved away from cue");
+            ui.DeckUi[0].Cue.PerformClick();await Wait(()=>f.Decks[0].State.Paused&&Math.Abs(f.Decks[0].State.Time-3)<.15,"Native CUE returns to stored position and pauses");
+            await ui.HotCue(0,0,true);await ui.Seek(0,8);await Task.Delay(300);
+            ui.DeckUi[0].Hot[0].PerformClick();await Wait(()=>!f.Decks[0].State.Paused&&f.Decks[0].State.Time>=3&&f.Decks[0].State.Time<5,"Native HOT CUE jumps and starts playback");
+            Check(File.ReadAllText(Path.Combine(Program.TestPath,"dj-cues.json")).Contains("Hot"),"Cue metadata saved to disk without audio");
+            await ui.SetTempo(0,1.2);await Wait(()=>Math.Abs(f.Decks[0].State.Rate-1.2)<.001,"Manual tempo controls actual video playback rate");
+            Check((await f.Script(0,"document.querySelector('video').preservesPitch"))=="true","Pitch-lock enabled in real browser");
+            ui.DeckUi[0].KeyLock.Checked=false;await Wait(()=>f.Decks[0].State.Rate>1,"Key-lock toggle processed");await Task.Delay(300);
+            Check((await f.Script(0,"document.querySelector('video').preservesPitch"))=="false","Pitch-lock can be disabled");
+            await ui.SetTempo(0,1);ui.DeckUi[0].KeyLock.Checked=true;
+            var b=ui.Bank(0);b.In=3;b.Out=4;await ui.SetLoop(0,true);int cycles=f.Decks[0].State.LoopCycles;
+            await Wait(()=>f.Decks[0].State.LoopCycles>=cycles+2,"Loop performs repeated real browser seeks",8);
+            Check(f.Decks[0].State.Time>=2.9&&f.Decks[0].State.Time<4.3,"Loop stays within IN/OUT bounds");
+            await ui.ResizeLoop(0,2);await Wait(()=>Math.Abs(f.Decks[0].State.LoopEnd-5)<.01,"Loop length doubles");
+            await ui.SetLoop(0,false);await Wait(()=>!f.Decks[0].State.LoopEnabled,"Loop exits");
+            await ui.SetCrossfader(0);await Wait(()=>f.Decks[0].State.Volume>.99&&f.Decks[1].State.Volume<.001,"Crossfader left keeps A and mutes B");
+            await ui.SetCrossfader(1000);await Wait(()=>f.Decks[0].State.Volume<.001&&f.Decks[1].State.Volume>.99,"Crossfader right keeps B and mutes A");
+            await ui.SetCrossfader(500);await Wait(()=>f.Decks.All(d=>Math.Abs(d.State.Volume-Math.Sqrt(.5))<.002),"Center crossfader uses equal-power gains");
+            await ui.Seek(0,0);await ui.Seek(1,0);await f.Command(0,"play()");await f.Command(1,"play()");
+            await Wait(()=>f.Decks.All(d=>d.State.BpmConfidence>=.4&&Math.Abs(d.State.Bpm-120)<3),"Both actual Chrome captures measure 120 BPM pulses",22);
+            await ui.SetTempo(1,1.04);await ui.Sync(0);await Wait(()=>Math.Abs(f.Decks[0].State.Rate-1.04)<.01,"SYNC matches other deck effective tempo");
+            await ui.SetTempo(0,1);await ui.SetTempo(1,1);
+            ui.DeckUi[0].Mid.Value=-12;await ui.ApplyFx(0);await Wait(()=>f.Decks[0].State.FxActive&&f.Decks[0].State.FxRms>0,"EQ processes real captured audio",10);
+            Check((await f.Script(0,"document.querySelector('video').muted"))=="true","EQ prevents original and processed audio playing twice");
+            await ui.ResetFx(0);await Wait(()=>!f.Decks[0].State.FxActive&&!f.Decks[0].State.Muted,"EQ bypass restores original output");
+            var pages=f.Host!.Pages.ToArray();double time=f.Decks[0].State.Time;
+            ui.AutoButton.PerformClick();await Task.Delay(600);
+            Check(f.Visible&&f.Host.Pages.Length==2&&ReferenceEquals(pages[0],f.Host.Pages[0])&&ReferenceEquals(pages[1],f.Host.Pages[1]),"Auto DJ opens as separate window sharing same two tabs");
+            f.Close();await Task.Delay(600);
+            Check(!f.Visible&&!f.IsDisposed&&!f.Decks[0].State.Paused&&f.Decks[0].State.Time>time,"Closing Auto window hides it and keeps music/controller running");
+            await f.Command(1,"pause()");await ui.Seek(0,4);await ui.Seek(1,2);
+            await Wait(()=>!f.Decks[0].State.Paused&&f.Decks[1].State.Paused&&!f.Decks[1].State.Seeking,"Prepared pair for Auto handover");
+            Check(await f.StartAutomation(),"Explicit Start arms Auto from DJ console");
+            await ui.SetTempo(0,1.05);Check(!f.Auto,"Manual DJ command safely disarms Auto");
+            await Wait(()=>Math.Abs(f.Decks[0].State.Rate-1.05)<.001&&!f.Decks[0].State.Paused,"Manual takeover applies requested control and keeps active video playing");
+            await ui.SetTempo(0,1);await f.Command(1,"pause()");
+            Check(MainForm.AutoLimitSeconds==150,"Auto DJ retains 2:30 ceiling");
+            ui.Activate();ui.RefreshState();await Task.Delay(400);
+            Check(ui.DeckUi.All(d=>d.Play.Visible&&d.Hot.All(h=>h.Visible)&&d.Low.Visible&&d.Wave.Height>=20),"Native DJ layout exposes transport, hot cues, EQ and waveform");
+            using(var bmp=new Bitmap(ui.Width,ui.Height)){ui.DrawToBitmap(bmp,new Rectangle(Point.Empty,ui.Size));bmp.Save(Path.Combine(Program.TestPath,"dj-console.png"),ImageFormat.Png);}
+            ui.ShowAuto();await Task.Delay(300);using(var bmp=new Bitmap(f.Width,f.Height)){f.DrawToBitmap(bmp,new Rectangle(Point.Empty,f.Size));bmp.Save(Path.Combine(Program.TestPath,"auto-panel.png"),ImageFormat.Png);}f.Close();
+        }
+        catch(Exception ex){error=ex.ToString();}
+        finally
+        {
+            File.WriteAllText(Path.Combine(Program.TestPath,"dj-result.json"),JsonSerializer.Serialize(new{result=error.Length==0?"PASS":"FAIL",error,checks,runtime=f.Host?.Version,scope="Windows native DJ controls + local nonmusical calibration signals; no real YouTube music or ad QA"},new JsonSerializerOptions{WriteIndented=true}));
+            try{await f.Shutdown();}catch{}server?.Dispose();Environment.Exit(error.Length==0?0:1);
+        }
+    }
+}

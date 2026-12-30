@@ -179,14 +179,14 @@ static class SelfTest
         if(!interactive){if(f.Host!=null)await f.Host.DisposeAsync();Environment.Exit(passed?0:1);}
         return passed;
     }
-    static void CreateNoise(string path,int seconds=12)
+    internal static void CreateNoise(string path,int seconds=12)
     {
         const int sr=44100;int count=sr*seconds;using var w=new BinaryWriter(File.Create(path));
         w.Write(System.Text.Encoding.ASCII.GetBytes("RIFF"));w.Write(36+count*2);w.Write(System.Text.Encoding.ASCII.GetBytes("WAVEfmt "));
         w.Write(16);w.Write((short)1);w.Write((short)1);w.Write(sr);w.Write(sr*2);w.Write((short)2);w.Write((short)16);w.Write(System.Text.Encoding.ASCII.GetBytes("data"));w.Write(count*2);
         var r=new Random(18);for(int i=0;i<count;i++)w.Write((short)r.Next(-1500,1501));
     }
-    static void CreateCalibration(string path)
+    internal static void CreateCalibration(string path)
     {
         const int sr=44100,count=sr*48;
         using var w=new BinaryWriter(File.Create(path));

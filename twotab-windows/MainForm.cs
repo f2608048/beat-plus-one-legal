@@ -11,6 +11,13 @@ public sealed class MediaState
     public string Title { get; set; } = "";
     public string Error { get; set; } = "";
     public string BlockReason { get; set; } = "";
+    public double[] Wave { get; set; } = [];
+    public bool LoopEnabled { get; set; }
+    public double LoopStart { get; set; }
+    public double LoopEnd { get; set; }
+    public int LoopCycles { get; set; }
+    public bool FxActive { get; set; }
+    public double FxRms { get; set; }
     public bool HasVideo { get; set; }
     public bool Paused { get; set; } = true;
     public bool Ended { get; set; }
@@ -104,9 +111,12 @@ public sealed class MainForm : Form
     readonly Button login = new() { Text="YouTube prijava", Width=185, Height=38 };
     public static long Now => Environment.TickCount64;
 
-    public MainForm()
+    public bool Hosted { get; }
+    bool initialized;
+    public MainForm(bool hosted=false)
     {
-        Text = "TwoTabDJ — 0.4.7";
+        Hosted=hosted;
+        Text = "TwoTabDJ — Auto DJ 0.5.0";
         Width = 1100; Height = 410; MinimumSize = new Size(840,380);
         BackColor = Color.FromArgb(22,23,29); ForeColor = Color.White;
         Font = new Font("Segoe UI", 10);
@@ -121,7 +131,7 @@ public sealed class MainForm : Form
         login.Click+=async(_,_)=>await Login();
         verify.Click+=async(_,_)=>{if(!VerificationRunning)await RunVerification();};
         copyResult.Click+=(_,_)=>{
-            var snapshot=$"TwoTabDJ 0.4.7 | AUTO={Auto} | stanje={Stage} | aktivna={Active} | prelazi={Completed} | {Host?.Version}\r\n"+
+            var snapshot=$"TwoTabDJ 0.5.0 | AUTO={Auto} | stanje={Stage} | aktivna={Active} | prelazi={Completed} | {Host?.Version}\r\n"+
                 string.Join("\r\n",Decks.Select((d,i)=>$"{(i==0?"A":"B")}: pauza={d.State.Paused}, reklama={d.State.Ad}, vreme={d.State.Time:0.0}/{d.State.Duration:0.0}, BPM={d.State.Bpm:0.0}, analiza={d.State.SampleSeconds:0.0}s, zvuk={d.State.Volume:0.00}, spremna={Ready(i)}"))+"\r\n"+LastFailure;
             Clipboard.SetText(snapshot+(verificationSummary.Length>0?"\r\n"+verificationSummary:""));MessageBox.Show("Stanje je kopirano. Možeš ga nalepiti u razgovor.","TwoTabDJ");
         };
@@ -148,13 +158,14 @@ public sealed class MainForm : Form
         Shown+=async(_,_)=>await Initialize();
         FormClosing+=async(_,e)=>{
             if(closing)return;
+            if(Hosted){e.Cancel=true;Hide();return;}
             e.Cancel=true;closing=true;timer.Stop();
             try{if(Host!=null)await Host.DisposeAsync();}catch{}
             Close();
         };
         timer.Tick+=async(_,_)=>await Poll();
     }
-    async Task NavigateInput(int i)
+    public async Task NavigateInput(int i)
     {
         var value=Decks[i].Search.Text.Trim(); if(value.Length==0)return;
         string url;
@@ -162,15 +173,16 @@ public sealed class MainForm : Form
         else url="https://www.youtube.com/results?search_query="+Uri.EscapeDataString(value);
         try{if(Decks[i].Page!=null){await Decks[i].Page!.Navigate(url);await Decks[i].Page!.Focus();}}catch(Exception e){status.Text=e.Message;}
     }
-    async Task Initialize()
+    public async Task Initialize()
     {
+        if(initialized)return;initialized=true;
         try
         {
             string profile=Program.TestMode ? Path.Combine(Program.TestPath,"profile") : Path.Combine(Program.Data,"BrowserProfile");
             Host=new BrowserHost(profile);await Host.Start();
             await BindPages();
             readyOnce=true;timer.Start();
-            if(Program.TestMode&&!Program.InteractiveTest)await SelfTest.Run(this);
+            if(Program.TestMode&&!Program.InteractiveTest&&!Program.DjTest)await SelfTest.Run(this);
             else if(Program.InteractiveTest)
             {
                 bool passed=await RunVerification();
@@ -190,6 +202,11 @@ public sealed class MainForm : Form
             if(Program.TestMode)Environment.Exit(1);
         }
     }
+    public async Task Shutdown()
+    {
+        closing=true;timer.Stop();while(Busy)await Task.Delay(20);
+        if(Host!=null)await Host.DisposeAsync();Dispose();
+    }
     async Task BindPages()
     {
         Auto=false;Active=-1;Stage="idle";armedAt=0;autoButton.Text="POČNI";
@@ -199,7 +216,7 @@ public sealed class MainForm : Form
             if(!Program.TestMode)await d.Page.Navigate("https://www.youtube.com/");
         }
     }
-    async Task Login()
+    public async Task Login()
     {
         if(Host==null)return;
         login.Enabled=false;
@@ -243,7 +260,7 @@ public sealed class MainForm : Form
             foreach(Control c in Controls)c.Enabled=true;
             await StopCore("");
             var reason=VerificationError.Contains("AUTHENTICATION REQUIRED") ? "YouTube traži prijavu. Klikni „YouTube prijava“, prijavi se, pa „Nastavi posle prijave“." : "Provera nije prošla. Klikni „Kopiraj rezultat“ i pošalji rezultat u razgovor.";
-            verificationSummary="TwoTabDJ 0.4.7 — "+(passed?"PROVERA USPEŠNA":"PROVERA NIJE PROŠLA")+"\r\n"+
+            verificationSummary="TwoTabDJ 0.5.0 — "+(passed?"PROVERA USPEŠNA":"PROVERA NIJE PROŠLA")+"\r\n"+
                 "Provere: "+VerificationChecks+"; prelazi: "+Completed+"; pregledač: "+Host.Version+"\r\n"+
                 (passed?"Automatski prelazi u obe strane, pauzirane početne tačke i preklapanje zvuka su potvrđeni.":reason)+
                 (VerificationError.Length>0?"\r\nDetalj: "+VerificationError.Split('\n')[0]:"");
@@ -297,6 +314,7 @@ public sealed class MainForm : Form
             int a=playing[0],b=1-a;
             if(!Decks[b].State.Usable||!Decks[b].State.Paused){LastFailure="Otvori stvarni sledeći snimak i pauziraj ga na željenom početku.";return false;}
             if(Decks[a].State.Muted||Decks[a].State.Volume<.01){LastFailure="Uključi zvuk kartice koja svira, pa pritisni POČNI.";return false;}
+            for(int i=0;i<2;i++){await Command(i,"loop(0,0,false)");await Command(i,"fx(0,0,0,0,false)");}
             Active=a;activeKey=Decks[a].Key;outputGain=Decks[a].State.Volume;Auto=true;Stage="idle";armedAt=0;LastFailure="";
             await SetGain(a,outputGain);await SetGain(b,0);autoButton.Text="ZAUSTAVI";return true;
         }

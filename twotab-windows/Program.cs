@@ -7,14 +7,16 @@ static class Program
 {
     public static readonly string Data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TwoTabDJ");
     public static bool TestMode;
+    public static bool DjTest;
     public static bool LocalTest;
     public static bool InteractiveTest;
     public static string TestPath = "";
     [STAThread]
     static void Main(string[] args)
     {
+        DjTest = args.Contains("--self-test-dj-local");
         InteractiveTest = args.Contains("--self-test-interactive-local");
-        LocalTest = InteractiveTest || args.Contains("--self-test-local");
+        LocalTest = DjTest || InteractiveTest || args.Contains("--self-test-local");
         TestMode = LocalTest || args.Contains("--self-test");
         TestPath = TestMode ? Path.GetFullPath(args.Last()) : Path.Combine(Data,"Verification");
         Directory.CreateDirectory(TestPath);
@@ -24,7 +26,7 @@ static class Program
         ApplicationConfiguration.Initialize();
         Application.ThreadException += (_, e) => Fatal(e.Exception);
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Fatal(e.ExceptionObject as Exception ?? new Exception("Unexpected error"));
-        try { Application.Run(new MainForm()); }
+        try { Application.Run(!TestMode||DjTest ? new DjForm() : new MainForm()); }
         catch (Exception e) { Fatal(e); }
     }
     static void Fatal(Exception e)

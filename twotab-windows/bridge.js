@@ -6,8 +6,31 @@
   let rhythm=new RhythmAnalyzer();let schedule=null;let scheduled=false;let cueFloor=0;
   const video=()=>document.querySelector('video.html5-main-video')||document.querySelector('video');
   const ad=()=>!!document.querySelector('.ad-showing,.ad-interrupting');
+  let loopStart=0,loopEnd=0,loopEnabled=false,loopCycles=0;
+  let fxWanted=false,fxActive=false,fx=null,eq={low:0,mid:0,high:0,filter:0};
+  function dropFx(){
+    if(fx){try{source?.disconnect(fx.low);for(const n of Object.values(fx))n.disconnect?.();}catch{}}
+    fx=null;fxActive=false;
+  }
+  function configureFx(){
+    if(!fxWanted||!ctx||!source)return;
+    if(!fx){
+      const low=ctx.createBiquadFilter(),mid=ctx.createBiquadFilter(),high=ctx.createBiquadFilter();
+      low.type='lowshelf';low.frequency.value=120;mid.type='peaking';mid.frequency.value=1000;mid.Q.value=1;high.type='highshelf';high.frequency.value=4000;
+      const hp=ctx.createBiquadFilter(),lp=ctx.createBiquadFilter(),volume=ctx.createGain(),meter=ctx.createAnalyser();
+      hp.type='highpass';lp.type='lowpass';hp.Q.value=.707;lp.Q.value=.707;volume.gain.value=0;meter.fftSize=512;
+      source.connect(low);low.connect(mid);mid.connect(high);high.connect(hp);hp.connect(lp);lp.connect(volume);volume.connect(meter);meter.connect(ctx.destination);
+      fx={low,mid,high,hp,lp,volume,meter};
+    }
+    const t=ctx.currentTime;
+    fx.low.gain.setTargetAtTime(eq.low,t,.015);fx.mid.gain.setTargetAtTime(eq.mid,t,.015);fx.high.gain.setTargetAtTime(eq.high,t,.015);
+    fx.hp.frequency.setTargetAtTime(eq.filter>0?20*Math.pow(100,eq.filter):20,t,.02);
+    fx.lp.frequency.setTargetAtTime(eq.filter<0?20000*Math.pow(.015,-eq.filter):20000,t,.02);
+  }
+  function manualRate(value,keyLock=true){const v=video();if(v){if(!managed)control(v.muted?0:v.volume);v.preservesPitch=!!keyLock;v.playbackRate=Math.max(.5,Math.min(2,value));}return state();}
+
   function release(){
-    clearTimeout(schedule);scheduled=false;
+    clearTimeout(schedule);scheduled=false;loopEnabled=false;fxWanted=false;dropFx();
     const v=video();managed=false;
     if(v&&saved){v.volume=saved.volume;v.muted=saved.muted;v.playbackRate=saved.rate;v.preservesPitch=saved.pitch;}
     saved=null;
@@ -16,7 +39,9 @@
     if(!document.title.startsWith('['+slot+'] '))document.title='['+slot+'] '+document.title;
     const v=video();if(!managed||!v)return;
     if(Math.abs(v.volume-gain)>.002)v.volume=gain;
-    if(v.muted!==(gain===0))v.muted=gain===0;
+    if(fxWanted){configureFx();if(fx&&ctx.state==='running'&&rhythm.rms>.000001)fxActive=true;}
+    if(fxActive&&fx){fx.volume.gain.setTargetAtTime(gain,ctx.currentTime,.012);if(!v.muted)v.muted=true;}
+    else if(v.muted!==(gain===0))v.muted=gain===0;
   }
   function control(value){
     const v=video();if(!v)return;
@@ -24,6 +49,7 @@
     gain=Math.max(0,Math.min(1,value));apply();
   }
   function disconnect(){
+    dropFx();
     try{processor?.disconnect();source?.disconnect();stream?.getTracks().forEach(t=>t.stop());ctx?.close();}catch{}
     processor=source=stream=ctx=sourceVideo=null;lastMediaTime=-1;
   }
@@ -44,7 +70,7 @@
         if(lastMediaTime>=0&&(t<lastMediaTime-.15||t-lastMediaTime>.6)){rhythm.levels=[];rhythm.times=[];rhythm.bpm=0;rhythm.bpmConfidence=0;}
         lastMediaTime=t;rhythm.process(e.inputBuffer.getChannelData(0),e.inputBuffer.sampleRate,t);
       };
-      source.connect(processor);processor.connect(ctx.destination);ctx.resume().catch(e=>audioError=e.message);audioError='';
+      source.connect(processor);processor.connect(ctx.destination);configureFx();ctx.resume().catch(e=>audioError=e.message);audioError='';
     }catch(e){audioError=e.message;disconnect();}
   }
   function state(){
@@ -54,14 +80,30 @@
     const isAd=ad();
     if(isAd!==wasAd){disconnect();retryAt=0;if(isAd)rhythm=new RhythmAnalyzer();wasAd=isAd;}
     apply();capture(v);const measures=rhythm.result();
+    let fxRms=0;if(fxActive&&fx){const data=new Float32Array(512);fx.meter.getFloatTimeDomainData(data);fxRms=Math.sqrt(data.reduce((a,b)=>a+b*b,0)/512);}
+    const levels=rhythm.levels;const wave=[];for(let i=Math.max(0,levels.length-600);i<levels.length;i+=4)wave.push(levels[i]);
     return{id,revision,pending,hasVideo:true,title:document.querySelector('h1.ytd-watch-metadata')?.textContent?.trim()||document.title,
       paused:v.paused,ended:v.ended,seeking:v.seeking,time:v.currentTime,duration:Number.isFinite(v.duration)?v.duration:0,ready:v.readyState,
-      ad:ad(),error:v.error?.message||error,volume:v.volume,muted:v.muted,rate:v.playbackRate,controlled:managed,scheduled,
+      ad:ad(),error:v.error?.message||error,volume:managed?gain:v.volume,muted:fxActive?gain===0:v.muted,rate:v.playbackRate,controlled:managed,scheduled,loopStart,loopEnd,loopEnabled,loopCycles,fxWanted,fxActive,fxRms,eq,wave,
       blockReason:v.readyState===0&&/sign in to confirm you.re not a bot/i.test(document.body?.innerText||'')?'YouTube requires sign-in to confirm you are not a bot':'',
       analysis:!!processor&&ctx?.state==='running',audioError,...measures};
   }
   window.__twoTabDJ={state,
     gain(value){control(value);return state();},
+    manualRate,
+    loop(start,end,on){
+      const v=video();loopStart=Math.max(0,Number(start)||0);loopEnd=Math.max(loopStart,Number(end)||0);
+      loopEnabled=!!on&&loopEnd-loopStart>=.2&&!ad();
+      if(loopEnabled&&v){if(!managed)control(v.muted?0:v.volume);if(v.currentTime<loopStart||v.currentTime>=loopEnd)v.currentTime=loopStart;}
+      return state();
+    },
+    fx(low,mid,high,filter,on=true){
+      const v=video();eq={low:Math.max(-12,Math.min(12,low)),mid:Math.max(-12,Math.min(12,mid)),high:Math.max(-12,Math.min(12,high)),filter:Math.max(-1,Math.min(1,filter))};
+      fxWanted=!!on;
+      if(!on){dropFx();apply();}
+      else if(v){if(!managed)control(v.muted?0:v.volume);capture(v);configureFx();apply();}
+      return state();
+    },
     release(){release();return state();},
     pause(){clearTimeout(schedule);scheduled=false;video()?.pause();return state();},
     play(){error='';video()?.play().catch(e=>error=e.message);return state();},
@@ -74,5 +116,6 @@
   document.addEventListener('yt-navigate-finish',()=>{pending=false;});
   new MutationObserver(apply).observe(document,{subtree:true,childList:true});
   document.addEventListener('ended',e=>{if(managed&&e.target===video()&&!ad())e.stopImmediatePropagation();},true);
-  setInterval(()=>{apply();const v=video();if(v)capture(v);},200);
+  setInterval(()=>{apply();const v=video();if(v)capture(v);},100);
+  setInterval(()=>{const v=video();if(loopEnabled&&v&&!v.paused&&!v.seeking&&!ad()&&v.currentTime>=loopEnd-.012){v.currentTime=loopStart;loopCycles++;}},20);
 })();
