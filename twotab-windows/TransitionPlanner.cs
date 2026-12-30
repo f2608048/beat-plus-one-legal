@@ -48,7 +48,7 @@ public static class TransitionPlanner
         Add(new("short","Kratko ritmičko pretapanje","Kratko preklapanje čuva energiju i smanjuje sudar različitih aranžmana.",sync?Math.Clamp(period*4,1.2,4):1.5,sync?ratio:1,sync,bass&&sync,conflict?.55:0,midDuck,0,0,trim),50+(sync?10:0));
         if(a.RecentRms<.001&&b.RecentRms>.004)
             Add(new("cut","Ulazak iz tišine","Prethodni deo je tih; novi snimak ulazi kratkim rampama bez klika.",.18,1,false,false,0,0,0,0,trim),110);
-        if(sync&&stable&&harmonic&&!crowded)
+        if(sync&&stable&&harmonic&&!crowded&&a.BeatConfidence>=.4&&b.BeatConfidence>=.4)
             Add(new("blend","Dugo ritmičko pretapanje","Stabilan blizak tempo, kompatibilna harmonija i dovoljno prostora u aranžmanu.",Math.Clamp(period*16,3,10),ratio,true,bass,0,0,0,0,trim),100);
         if(sync&&bass&&!conflict)
             Add(new("bass","Zamena basa + pretapanje","Obe kartice imaju jak niski opseg; basovi se smenjuju umesto sabiranja.",Math.Clamp(period*8,2,8),ratio,true,true,crowded?.3:0,midDuck,0,0,trim),88);

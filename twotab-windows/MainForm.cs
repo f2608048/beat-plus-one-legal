@@ -41,6 +41,9 @@ public sealed class MediaState
     public double Bpm { get; set; }
     public double BpmConfidence { get; set; }
     public double BeatOrigin { get; set; }
+    public double BeatConfidence { get; set; }
+    public double PeriodBpm { get; set; }
+    public double PeriodConfidence { get; set; }
     public string Key { get; set; } = "";
     public int KeyIndex { get; set; } = -1;
     public bool KeyMinor { get; set; }
@@ -521,7 +524,7 @@ public sealed class MainForm : Form
         fadeSeconds=Math.Min(Plan.Seconds,Math.Max(.18,(a.Duration-a.Time)/Math.Max(.5,a.Rate)-.4));
         effectsReady=false;effectsRequested=false;double rate=Plan.Rate,delay=0;
         syncA=a;syncB=b;syncRate=rate;syncCorrections=0;PhaseErrorMs=0;previousPhaseError=previousNudge=0;
-        if(Plan.Sync)
+        if(Plan.Sync&&a.BeatConfidence>=.4&&b.BeatConfidence>=.4)
         {
             double p=60/a.Bpm;delay=Mod(a.BeatOrigin-a.Time,p)/a.Rate-Mod(b.BeatOrigin-cue,60/b.Bpm)/rate;
             while(delay<.15)delay+=p/a.Rate;
@@ -542,7 +545,7 @@ public sealed class MainForm : Form
         {
             if(!b.State.Paused&&!b.State.Seeking&&b.State.Ready>=3&&b.State.Time>cue+.12)
             {
-                if(!effectsRequested&&Plan?.Sync==true&&syncA?.Bpm>0&&syncB?.Bpm>0)
+                if(!effectsRequested&&Plan?.Sync==true&&syncA?.Bpm>0&&syncB?.Bpm>0&&syncA.BeatConfidence>=.4&&syncB.BeatConfidence>=.4)
                 {
                     double p=60/(syncA.Bpm*syncA.Rate);
                     double phaseA=Mod(a.State.Time-syncA.BeatOrigin,60/syncA.Bpm)/syncA.Rate;

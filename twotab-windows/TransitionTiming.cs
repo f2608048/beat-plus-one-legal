@@ -7,7 +7,7 @@ public static class TransitionTiming
     // Media positions, never an elapsed-time deadline. Accent estimates are not song phrases.
     public static double Snap(MediaState s,double time)
     {
-        if(s.Bpm<=0||s.BpmConfidence<.4||s.TempoStability<.65)return time;
+        if(s.Bpm<=0||s.BpmConfidence<.4||s.BeatConfidence<.4||s.TempoStability<.65)return time;
         double beat=60/s.Bpm;
         return Math.Clamp(s.BeatOrigin+Math.Round((time-s.BeatOrigin)/beat)*beat,0,Math.Max(0,s.Duration-.1));
     }

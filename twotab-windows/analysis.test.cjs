@@ -37,3 +37,8 @@ console.log('PASS: spectral bands, noise key rejection, tempo stability, measure
   a.rebaseRate(1.04,1);if(Math.abs(a.bpm-120)>1e-8)throw Error('Rate rebase round trip');
   console.log('PASS: native measured tempo and phase survive playback-rate changes while fresh analysis restarts');
 }
+
+const stretched=measure(t=>{const p=60/124.8,q=t%p,k=Math.floor(t/p);return q<.055?(k%2?.25:.45)*Math.exp(-q*65)*Math.sin(2*Math.PI*1000*t):0;},20);
+assert(Math.abs(stretched.bpm/1.04-120)<2,'alternating stretched transients retain the native pulse rather than its half-tempo');
+assert(stretched.beatConfidence>.4,'grid phase has its own confidence measurement');
+console.log('PASS: fractional-rate alternating pulses reject half-tempo locking');

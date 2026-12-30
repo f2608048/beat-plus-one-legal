@@ -7,7 +7,7 @@ class RhythmAnalyzer {
     this.bandFrames=0;this.bassRatio=0;this.midRatio=0;this.highRatio=0;this.flatness=0;this.density=0;this.recentRms=0;
     this.tempoHistory=[];this.tempoStability=0;this.accentPeriod=0;this.accentOrigin=0;this.accentConfidence=0;
     this.tonalActivity=0;this.boundaryTime=-1;this.lastBoundary=-100;this.wasLow=false;
-    this.seconds=0;this.bpm=0;this.bpmConfidence=0;this.beatOrigin=0;this.key='';this.keyIndex=-1;this.keyMinor=false;this.keyConfidence=0;this.rms=0;this.average=0;this.lowEnergy=false;
+    this.periodBpm=0;this.periodConfidence=0;this.beatConfidence=0;this.seconds=0;this.bpm=0;this.bpmConfidence=0;this.beatOrigin=0;this.key='';this.keyIndex=-1;this.keyMinor=false;this.keyConfidence=0;this.rms=0;this.average=0;this.lowEnergy=false;
   }
   rebaseRate(oldRate,newRate){
     // Playback-speed changes do not change the track's native tempo. Retain the
@@ -55,17 +55,27 @@ class RhythmAnalyzer {
       scores[lag]=ab/Math.sqrt(aa*bb||1);
     }
     let best=0;for(let lag=32;lag<100;lag++)if(scores[lag]>scores[best]||!best)best=lag;
-    const max=scores[best];
+    const max=scores[best];this.periodConfidence=max;
     if(max<.38){this.bpm=0;this.bpmConfidence=Math.max(0,max);return;}
     // Prefer the shortest strongly supported period, reducing half-tempo locking.
     for(let lag=32;lag<best;lag++)if(scores[lag]>=max*.91&&scores[lag]>=scores[lag-1]&&scores[lag]>=scores[lag+1]){best=lag;break;}
+    // Time stretching can alternate transient strength. Check a supported
+    // half-period before locking onto every second pulse (octave error).
+    if(best>=64){
+      const center=Math.round(best/2);let half=center;
+      for(const k of [center-1,center+1])if(k>=32&&scores[k]>scores[half])half=k;
+      if(scores[half]>=Math.max(.6,max*.75)&&scores[half]>=scores[half-1]&&scores[half]>=scores[half+1])best=half;
+    }
     const l=scores[best-1]||0,c=scores[best],r=scores[best+1]||0;
     const delta=Math.max(-.5,Math.min(.5,.5*(l-r)/(l-2*c+r||1)));
     const period=(best+delta)/100;
     let re=0,im=0,w=0,count=0;
     for(let i=2;i<n-2;i++)if(x[i]>0&&x[i]>=x[i-1]&&x[i]>=x[i+1]){const a=2*Math.PI*this.times[i]/period;re+=x[i]*Math.cos(a);im+=x[i]*Math.sin(a);w+=x[i];count++;}
     const concentration=Math.hypot(re,im)/(w||1);
-    this.bpmConfidence=Math.min(1,Math.max(0,c)*Math.min(1,concentration*1.5));
+    // Tempo repetition and beat phase are different measurements. Ambiguous
+    // phase must disable grid alignment, not erase a strongly measured tempo.
+    this.periodBpm=60/period;this.beatConfidence=Math.min(1,concentration*1.5);
+    this.bpmConfidence=Math.min(1,Math.max(0,c));
     if(count<8||this.bpmConfidence<.4){this.bpm=0;return;}
     this.bpm=60/period;this.tempoHistory.push(this.bpm);if(this.tempoHistory.length>6)this.tempoHistory.shift();
     const meanBpm=this.tempoHistory.reduce((a,b)=>a+b,0)/this.tempoHistory.length;
@@ -75,7 +85,7 @@ class RhythmAnalyzer {
   }
   measureAccents(){
     this.accentPeriod=0;this.accentConfidence=0;
-    if(this.bpm<=0||this.bpmConfidence<.5)return;
+    if(this.bpm<=0||this.bpmConfidence<.5||this.beatConfidence<.4)return;
     const p=60/this.bpm,beats=new Map();
     for(let i=0;i<this.times.length;i++){
       const pos=(this.times[i]-this.beatOrigin)/p,k=Math.round(pos);
@@ -135,6 +145,6 @@ class RhythmAnalyzer {
     if(a.score<.65||margin<.035){this.key='';this.keyIndex=-1;return;}
     this.keyIndex=a.root;this.keyMinor=!!a.mode;this.key=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'][a.root]+(a.mode?' mol':' dur');
   }
-  result(){return {bassRatio:this.bassRatio,midRatio:this.midRatio,highRatio:this.highRatio,flatness:this.flatness,density:this.density,recentRms:this.recentRms,tempoStability:this.tempoStability,accentPeriod:this.accentPeriod,accentOrigin:this.accentOrigin,accentConfidence:this.accentConfidence,tonalActivity:this.tonalActivity,boundaryTime:this.boundaryTime,sampleSeconds:this.seconds,bpm:this.bpm,bpmConfidence:this.bpmConfidence,beatOrigin:this.beatOrigin,key:this.key,keyIndex:this.keyIndex,keyMinor:this.keyMinor,keyConfidence:this.keyConfidence,rms:this.rms,average:this.average,lowEnergy:this.lowEnergy};}
+  result(){return {periodBpm:this.periodBpm,periodConfidence:this.periodConfidence,beatConfidence:this.beatConfidence,bassRatio:this.bassRatio,midRatio:this.midRatio,highRatio:this.highRatio,flatness:this.flatness,density:this.density,recentRms:this.recentRms,tempoStability:this.tempoStability,accentPeriod:this.accentPeriod,accentOrigin:this.accentOrigin,accentConfidence:this.accentConfidence,tonalActivity:this.tonalActivity,boundaryTime:this.boundaryTime,sampleSeconds:this.seconds,bpm:this.bpm,bpmConfidence:this.bpmConfidence,beatOrigin:this.beatOrigin,key:this.key,keyIndex:this.keyIndex,keyMinor:this.keyMinor,keyConfidence:this.keyConfidence,rms:this.rms,average:this.average,lowEnergy:this.lowEnergy};}
 }
 if(typeof module!=='undefined')module.exports=RhythmAnalyzer;

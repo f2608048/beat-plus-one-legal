@@ -5,7 +5,7 @@ static class PlannerTests
     {
         var checks=new List<string>();
         void Check(bool ok,string name){if(!ok)throw new Exception("Planner: "+name);checks.Add(name);}
-        MediaState S()=>new(){HasVideo=true,Paused=false,Id="fixture",Ready=4,Duration=180,Time=20,Analysis=true,SampleSeconds=14,Bpm=120,BpmConfidence=.9,TempoStability=.95,Rate=1,RecentRms=.05,MidRatio=.7,Density=.3,KeyIndex=-1};
+        MediaState S()=>new(){HasVideo=true,Paused=false,Id="fixture",Ready=4,Duration=180,Time=20,Analysis=true,SampleSeconds=14,Bpm=120,BpmConfidence=.9,BeatConfidence=.9,TempoStability=.95,Rate=1,RecentRms=.05,MidRatio=.7,Density=.3,KeyIndex=-1};
         var a=S();var b=S();
         Check(TransitionPlanner.Choose(a,b).Kind=="short","Stable compatible beats without invented harmony choose a short blend");
         a.KeyIndex=b.KeyIndex=0;a.KeyConfidence=b.KeyConfidence=.8;
@@ -39,6 +39,7 @@ static class PlannerTests
         Check(target<300&&target>280&&Math.Abs(target/2.4-Math.Round(target/2.4))<.001,"Ending aligns to an actually measured accent cycle");
         a=S();Check(Math.Abs(TransitionTiming.Snap(a,3.17)-3)<.001,"Quantization snaps to measured beat positions");
         a.TempoStability=0;Check(TransitionTiming.Snap(a,3.17)==3.17,"Unstable rhythm does not invent cue quantization");
+        a.TempoStability=.9;a.BeatConfidence=.1;Check(TransitionTiming.Snap(a,3.17)==3.17,"Known tempo alone does not invent a reliable beat phase");
         a=S();b=S();a.BassRatio=b.BassRatio=.7;var ranked=TransitionPlanner.Rank(a,b);
         Check(ranked.Count>=3&&ranked[0].Plan.Kind=="bass"&&ranked.Zip(ranked.Skip(1),(x,y)=>x.Score>=y.Score).All(x=>x),"Executable combinations are compared and sorted with an explicit conservative fallback");
         a=S();b=S();b.RecentRms=.4;Check(TransitionPlanner.Choose(a,b).GainTrim<1,"A louder incoming segment is attenuated");
