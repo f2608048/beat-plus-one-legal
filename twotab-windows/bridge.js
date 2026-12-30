@@ -2,7 +2,7 @@
   if(window!==window.top||window.__twoTabDJ||!['www.youtube.com','youtube.com','m.youtube.com','127.0.0.1','localhost'].includes(location.hostname))return;
   const slot='__SLOT__';
   let managed=false,gain=1,saved=null,pending=false,id='',revision=0,error='',audioError='',wasAd=false;
-  let ctx=null,stream=null,processor=null,source=null,sourceVideo=null,retryAt=0,lastMediaTime=-1;
+  let ctx=null,stream=null,processor=null,source=null,sourceVideo=null,retryAt=0,lastMediaTime=-1,lastRate=1;
   let rhythm=new RhythmAnalyzer();let schedule=null;let scheduled=false;let cueFloor=0;
   const video=()=>document.querySelector('video.html5-main-video')||document.querySelector('video');
   const ad=()=>!!document.querySelector('.ad-showing,.ad-interrupting');
@@ -68,7 +68,8 @@
         if(v.paused||v.seeking||v.readyState<3||ad())return;
         const t=v.currentTime;
         if(lastMediaTime>=0&&(t<lastMediaTime-.15||t-lastMediaTime>.6)){rhythm.levels=[];rhythm.times=[];rhythm.bpm=0;rhythm.bpmConfidence=0;}
-        lastMediaTime=t;rhythm.process(e.inputBuffer.getChannelData(0),e.inputBuffer.sampleRate,t);
+        if(Math.abs(lastRate-v.playbackRate)>.0001){rhythm.levels=[];rhythm.times=[];rhythm.bpm=0;rhythm.bpmConfidence=0;lastRate=v.playbackRate;}
+        lastMediaTime=t;rhythm.process(e.inputBuffer.getChannelData(0),e.inputBuffer.sampleRate,t/v.playbackRate);
       };
       source.connect(processor);processor.connect(ctx.destination);configureFx();ctx.resume().catch(e=>audioError=e.message);audioError='';
     }catch(e){audioError=e.message;disconnect();}
@@ -80,6 +81,7 @@
     const isAd=ad();
     if(isAd!==wasAd){disconnect();retryAt=0;if(isAd)rhythm=new RhythmAnalyzer();wasAd=isAd;}
     apply();capture(v);const measures=rhythm.result();
+    measures.bpm/=v.playbackRate;measures.beatOrigin*=v.playbackRate;
     let fxRms=0;if(fxActive&&fx){const data=new Float32Array(512);fx.meter.getFloatTimeDomainData(data);fxRms=Math.sqrt(data.reduce((a,b)=>a+b*b,0)/512);}
     const levels=rhythm.levels;const wave=[];for(let i=Math.max(0,levels.length-600);i<levels.length;i+=4)wave.push(levels[i]);
     return{id,revision,pending,hasVideo:true,title:document.querySelector('h1.ytd-watch-metadata')?.textContent?.trim()||document.title,
@@ -91,6 +93,7 @@
   window.__twoTabDJ={state,
     gain(value){control(value);return state();},
     manualRate,
+    pitchLock(enabled){const v=video();if(v){if(!managed)control(v.muted?0:v.volume);v.preservesPitch=!!enabled;}return state();},
     loop(start,end,on){
       const v=video();loopStart=Math.max(0,Number(start)||0);loopEnd=Math.max(loopStart,Number(end)||0);
       loopEnabled=!!on&&loopEnd-loopStart>=.2&&!ad();

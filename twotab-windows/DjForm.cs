@@ -125,7 +125,7 @@ public sealed class DjForm : Form
         Style(u.Loop,"LOOP");u.Loop.Click+=async(_,_)=>await Act(()=>ToggleLoop(i));
         p.Controls.Add(Row(Button("IN",()=>SetLoopIn(i)),Button("OUT",()=>SetLoopOut(i)),u.Loop,Button("4 BEATS",()=>BeatLoop(i,4)),Button("8 BEATS",()=>BeatLoop(i,8))),0,8);
         u.LoopText.Dock=DockStyle.Fill;u.LoopText.AutoEllipsis=true;p.Controls.Add(Row(u.LoopText,Button("½ PETLJE",()=>ResizeLoop(i,.5)),Button("2× PETLJA",()=>ResizeLoop(i,2))),0,9);
-        Slider(u.Tempo,-50,100,0);u.Tempo.Scroll+=async(_,_)=>{if(!updating)await Act(()=>SetTempo(i,1+u.Tempo.Value/100d));};u.KeyLock.CheckedChanged+=async(_,_)=>{if(!updating)await Act(()=>SetTempo(i,Engine.Decks[i].State.Rate));};u.TempoText.Text="TEMPO";
+        Slider(u.Tempo,-50,100,0);u.Tempo.Scroll+=async(_,_)=>{if(!updating)await Act(()=>SetTempo(i,1+u.Tempo.Value/100d));};u.KeyLock.CheckedChanged+=async(_,_)=>{if(!updating)await Act(()=>SetKeyLock(i));};u.TempoText.Text="TEMPO";
         p.Controls.Add(Row(u.TempoText,u.Tempo,u.KeyLock,Button("RESET",()=>SetTempo(i,1))),0,10);
         foreach(var b in new[]{u.Low,u.Mid,u.High})Slider(b,-12,12,0);Slider(u.Filter,-100,100,0);
         foreach(var b in new[]{u.Low,u.Mid,u.High,u.Filter})b.Scroll+=async(_,_)=>{if(!updating)await Act(()=>ApplyFx(i));};
@@ -164,6 +164,7 @@ public sealed class DjForm : Form
     public Task ToggleLoop(int i)=>SetLoop(i,!Engine.Decks[i].State.LoopEnabled);
     public async Task BeatLoop(int i,int beats){RequireContent(i);var s=Engine.Decks[i].State;if(s.BpmConfidence<.4||s.Bpm<=0)throw new InvalidOperationException("Za petlju u taktovima prvo pusti deo snimka da se izmeri BPM. IN/OUT radi odmah.");var b=Bank(i);b.In=s.Time;b.Out=b.In+beats*60/s.Bpm;SaveCues();await SetLoop(i,true);}
     public async Task ResizeLoop(int i,double scale){var b=Bank(i);b.Out=b.In+(b.Out-b.In)*scale;SaveCues();await SetLoop(i,true);}
+    public async Task SetKeyLock(int i){RequireContent(i);await Manual();await Engine.Command(i,$"pitchLock({(DeckUi[i].KeyLock.Checked?"true":"false")})");}
     public async Task SetTempo(int i,double rate){RequireContent(i);await Manual();await Engine.Command(i,$"manualRate({N(Math.Clamp(rate,.5,2))},{(DeckUi[i].KeyLock.Checked?"true":"false")})");}
     public async Task Sync(int i){RequireContent(i);RequireContent(1-i);var s=Engine.Decks[i].State;var other=Engine.Decks[1-i].State;if(s.Bpm<=0||other.Bpm<=0||s.BpmConfidence<.4||other.BpmConfidence<.4)throw new InvalidOperationException("SYNC čeka izmeren BPM obe kartice. Pusti deo oba snimka.");double rate=other.Bpm*other.Rate/s.Bpm;if(rate<.5||rate>2)throw new InvalidOperationException("Razlika tempa je van opsega 50–200%.");await SetTempo(i,rate);LastAction="Tempo usklađen sa drugom karticom.";}
     public async Task SetCrossfader(int value){cross.Value=Math.Clamp(value,0,1000);await ApplyMix();}

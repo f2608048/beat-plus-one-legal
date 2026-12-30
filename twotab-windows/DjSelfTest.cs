@@ -17,6 +17,8 @@ static class DjSelfTest
         {
             var dir=Path.Combine(Program.TestPath,"fixtures");Directory.CreateDirectory(dir);SelfTest.CreateCalibration(Path.Combine(dir,"test.wav"));
             File.WriteAllText(Path.Combine(dir,"watch.html"),"<!doctype html><title>Local DJ calibration</title><video controls preload='auto' src='test.wav'></video>");
+            SelfTest.CreateNoise(Path.Combine(dir,"noise.wav"),60);
+            File.WriteAllText(Path.Combine(dir,"noise.html"),"<!doctype html><title>Local white-noise filter calibration</title><video controls preload='auto' src='noise.wav'></video>");
             server=new TestServer(dir);
             for(int i=0;i<2;i++){int n=i;await f.Decks[i].Page!.Navigate(server.Url+(i==1?"&deck=b":""));await f.Decks[i].Page!.Focus();await Wait(()=>f.Decks[n].State.Usable,"Deck ready "+i);}
             Check(!f.Auto&&f.Decks.All(d=>!d.State.Controlled),"Opening DJ console does not arm Auto or alter playback");
@@ -34,7 +36,7 @@ static class DjSelfTest
             Check((await f.Script(0,"document.querySelector('video').preservesPitch"))=="true","Pitch-lock enabled in real browser");
             ui.DeckUi[0].KeyLock.Checked=false;await Wait(()=>f.Decks[0].State.Rate>1,"Key-lock toggle processed");await Task.Delay(300);
             Check((await f.Script(0,"document.querySelector('video').preservesPitch"))=="false","Pitch-lock can be disabled");
-            await ui.SetTempo(0,1);ui.DeckUi[0].KeyLock.Checked=true;
+            await ui.SetTempo(0,1);ui.DeckUi[0].KeyLock.Checked=true;await Wait(()=>Math.Abs(f.Decks[0].State.Rate-1)<.001,"Pitch-lock toggle preserves selected tempo");
             var b=ui.Bank(0);b.In=3;b.Out=4;await ui.SetLoop(0,true);int cycles=f.Decks[0].State.LoopCycles;
             await Wait(()=>f.Decks[0].State.LoopCycles>=cycles+2,"Loop performs repeated real browser seeks",8);
             Check(f.Decks[0].State.Time>=2.9&&f.Decks[0].State.Time<4.3,"Loop stays within IN/OUT bounds");
@@ -45,11 +47,20 @@ static class DjSelfTest
             await ui.SetCrossfader(500);await Wait(()=>f.Decks.All(d=>Math.Abs(d.State.Volume-Math.Sqrt(.5))<.002),"Center crossfader uses equal-power gains");
             await ui.Seek(0,0);await ui.Seek(1,0);await f.Command(0,"play()");await f.Command(1,"play()");
             await Wait(()=>f.Decks.All(d=>d.State.BpmConfidence>=.4&&Math.Abs(d.State.Bpm-120)<3),"Both actual Chrome captures measure 120 BPM pulses",22);
-            await ui.SetTempo(1,1.04);await ui.Sync(0);await Wait(()=>Math.Abs(f.Decks[0].State.Rate-1.04)<.01,"SYNC matches other deck effective tempo");
+            await ui.SetTempo(1,1.04);await Task.Delay(500);
+            await Wait(()=>f.Decks[1].State.BpmConfidence>=.4&&Math.Abs(f.Decks[1].State.Bpm-120)<3,"Native track BPM stays normalized after changing playback speed",20);
+            await ui.Sync(0);await Wait(()=>Math.Abs(f.Decks[0].State.Rate-1.04)<.01,"SYNC matches other deck effective tempo");
             await ui.SetTempo(0,1);await ui.SetTempo(1,1);
             ui.DeckUi[0].Mid.Value=-12;await ui.ApplyFx(0);await Wait(()=>f.Decks[0].State.FxActive&&f.Decks[0].State.FxRms>0,"EQ processes real captured audio",10);
             Check((await f.Script(0,"document.querySelector('video').muted"))=="true","EQ prevents original and processed audio playing twice");
             await ui.ResetFx(0);await Wait(()=>!f.Decks[0].State.FxActive&&!f.Decks[0].State.Muted,"EQ bypass restores original output");
+            await f.Decks[0].Page!.Navigate(server.Url.Replace("watch.html?v=local-test","noise.html?v=noise"));await f.Decks[0].Page!.Focus();
+            await Wait(()=>f.Decks[0].State.Id=="noise"&&f.Decks[0].State.Usable,"Steady noise fixture loaded for acoustic filter verification");
+            await f.Command(0,"play()");await ui.ApplyFx(0);await Wait(()=>f.Decks[0].State.FxActive&&f.Decks[0].State.FxRms>.0001,"Neutral FX output has measurable signal");
+            async Task<double> OutputLevel(){double sum=0;for(int j=0;j<10;j++){await Task.Delay(100);sum+=f.Decks[0].State.FxRms;}return sum/10;}
+            double flat=await OutputLevel();ui.DeckUi[0].Filter.Value=-100;await ui.ApplyFx(0);await Task.Delay(400);double filtered=await OutputLevel();
+            Check(filtered>0&&filtered<flat*.4,"Low-pass filter materially attenuates broadband calibration output");
+            await ui.ResetFx(0);await Wait(()=>!f.Decks[0].State.FxActive&&!f.Decks[0].State.Muted,"Filter reset restores unprocessed playback");
             var pages=f.Host!.Pages.ToArray();double time=f.Decks[0].State.Time;
             ui.AutoButton.PerformClick();await Task.Delay(600);
             Check(f.Visible&&f.Host.Pages.Length==2&&ReferenceEquals(pages[0],f.Host.Pages[0])&&ReferenceEquals(pages[1],f.Host.Pages[1]),"Auto DJ opens as separate window sharing same two tabs");
@@ -70,6 +81,8 @@ static class DjSelfTest
         catch(Exception ex){error=ex.ToString();}
         finally
         {
+            try{using var shot=new Bitmap(ui.Width,ui.Height);ui.DrawToBitmap(shot,new Rectangle(Point.Empty,ui.Size));shot.Save(Path.Combine(Program.TestPath,"dj-last-state.png"),ImageFormat.Png);}catch{}
+            File.WriteAllText(Path.Combine(Program.TestPath,"dj-last-state.json"),JsonSerializer.Serialize(f.Decks.Select(d=>d.State)));
             File.WriteAllText(Path.Combine(Program.TestPath,"dj-result.json"),JsonSerializer.Serialize(new{result=error.Length==0?"PASS":"FAIL",error,checks,runtime=f.Host?.Version,scope="Windows native DJ controls + local nonmusical calibration signals; no real YouTube music or ad QA"},new JsonSerializerOptions{WriteIndented=true}));
             try{await f.Shutdown();}catch{}server?.Dispose();Environment.Exit(error.Length==0?0:1);
         }
