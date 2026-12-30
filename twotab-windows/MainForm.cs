@@ -479,7 +479,7 @@ public sealed class MainForm : Form
         var a=Decks[Active];var s=a.State;
         if(bridgeLoop){if(a.Key!=bridgeKey||Now-bridgeAt>20000){await Command(Active,"loop(0,0,false)");bridgeLoop=false;}return;}
         // Short emergency bridge only in a sparse rhythmic tail. Never loops advertisements.
-        if(bridgeUsedKey==a.Key||s.Ad||s.Ended||s.Paused||s.Bpm<60||s.BpmConfidence<.55||s.Density>.45||s.TempoStability<.7||s.Duration-s.Time>2||s.Time<8)return;
+        if(bridgeUsedKey==a.Key||s.Ad||s.Ended||s.Paused||s.Bpm<60||s.BpmConfidence<.55||s.Density>.3||s.BassRatio<.45||s.MidRatio>.4||s.TempoStability<.7||s.Duration-s.Time>2||s.Time<8)return;
         double length=4*60/s.Bpm,start=Math.Max(0,s.Time-length),end=s.Time;
         await Command(Active,$"loop({Number(start)},{Number(end)},true)");bridgeLoop=true;bridgeAt=Now;bridgeKey=a.Key;bridgeUsedKey=a.Key;
         planText="Kratka ritmička petlja dok sledeći snimak ne bude spreman.";

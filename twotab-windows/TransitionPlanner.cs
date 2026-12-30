@@ -17,6 +17,11 @@ public static class TransitionPlanner
     }
     public static TransitionPlan Choose(MediaState a,MediaState b)
     {
+        var p=ChooseCore(a,b);if(!p.Valid)return p;
+        return p with{Seconds=Math.Min(p.Seconds,Math.Max(.18,(b.Duration-b.Time)/Math.Max(.5,p.Rate)-.6))};
+    }
+    static TransitionPlan ChooseCore(MediaState a,MediaState b)
+    {
         if(a.Ad||b.Ad)return TransitionPlan.Invalid("Sačekaj završetak reklame.");
         if(!a.HasVideo||!b.HasVideo||a.Pending||b.Pending||a.Seeking||b.Seeking||a.Error.Length>0||b.Error.Length>0||a.BlockReason.Length>0||b.BlockReason.Length>0||a.Ready<2||b.Ready<2||a.Duration<=2||b.Duration-b.Time<=3)
             return TransitionPlan.Invalid("Sledeći stvarni snimak mora biti učitan i spreman.");

@@ -43,10 +43,10 @@ static class MixSelfTest
             await f.Command(0,"play()");await f.Command(0,"mixFx(0,0,0,0,0.4,0,0.25,1,true)");
             await Wait(()=>f.Decks[0].State.FxActive&&f.Decks[0].State.FxRms>.001,"Echo graph receives actual signal");await Task.Delay(900);
             await f.Command(0,"pause()");await Task.Delay(120);
-            Check(f.Decks[0].State.FxRms>.0001,"Echo tail remains audible after source pauses");
+            Check((await f.Script(0,"document.querySelector('video').paused"))=="true"&&double.Parse(await f.Script(0,"window.__twoTabDJ.state().fxRms"),System.Globalization.CultureInfo.InvariantCulture)>.0001,"Echo tail remains audible after source pauses");
             await f.Command(0,"mixFx(0,0,0,0,0,0,0.5,1,false)");await Wait(()=>!f.Decks[0].State.FxActive&&f.Decks[0].State.EchoWet==0,"Effect cancellation clears feedback and output");
             await f.Command(0,"play()");await f.Command(0,"mixFx(0,0,0,0,0,0.3,0.5,1,true)");await Wait(()=>f.Decks[0].State.FxActive&&f.Decks[0].State.FxRms>.001,"Reverb graph receives signal");await Task.Delay(900);
-            await f.Command(0,"pause()");await Task.Delay(120);Check(f.Decks[0].State.FxRms>.00001,"Convolution reverb produces a measurable tail");
+            await f.Command(0,"pause()");await Task.Delay(120);Check((await f.Script(0,"document.querySelector('video').paused"))=="true"&&double.Parse(await f.Script(0,"window.__twoTabDJ.state().fxRms"),System.Globalization.CultureInfo.InvariantCulture)>.00001,"Convolution reverb produces a measurable tail");
             await f.Command(0,"release()");await Wait(()=>!f.Decks[0].State.FxActive&&f.Decks[0].State.ReverbWet==0,"Release clears all effect state");
         }
         catch(Exception ex){error=ex.ToString();}

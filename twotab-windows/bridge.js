@@ -52,7 +52,7 @@
     if(!document.title.startsWith('['+slot+'] '))document.title='['+slot+'] '+document.title;
     const v=video();if(!managed||!v)return;
     if(Math.abs(v.volume-gain)>.002)v.volume=gain;
-    if(fxWanted){configureFx();if(fx&&ctx.state==='running'&&rhythm.rms>.000001)fxActive=true;}
+    if(fxWanted){configureFx();if(fx&&ctx.state==='running'&&rhythm.recentRms>.000001)fxActive=true;}
     if(fxActive&&fx){fx.volume.gain.setTargetAtTime(gain,ctx.currentTime,.012);if(!v.muted)v.muted=true;}
     else if(v.muted!==(gain===0))v.muted=gain===0;
   }

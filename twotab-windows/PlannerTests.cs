@@ -30,6 +30,8 @@ static class PlannerTests
         Check(point<=150&&point>142&&Math.Abs(point/(4*.6)-Math.Round(point/(4*.6)))<.001,"Deadline may align earlier to a measured accent but never moves past 2:30");
         a.AccentConfidence=.1;Check(TransitionPlanner.DeadlinePoint(a)==150,"No unsupported accent grid is fabricated");
         a=S();b=S();b.RecentRms=.4;Check(TransitionPlanner.Choose(a,b).GainTrim<1,"A louder incoming segment is attenuated");
+        a=S();b=S();a.KeyIndex=b.KeyIndex=0;a.KeyConfidence=b.KeyConfidence=.8;b.Duration=24;
+        Check(TransitionPlanner.Choose(a,b).Seconds<=3.4,"A short incoming remainder cannot be overrun by a long blend");
         return checks;
     }
 }
