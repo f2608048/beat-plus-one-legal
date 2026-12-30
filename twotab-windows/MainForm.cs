@@ -105,7 +105,7 @@ public sealed class MainForm : Form
 
     public MainForm()
     {
-        Text = "TwoTabDJ — 0.4.5";
+        Text = "TwoTabDJ — 0.4.6";
         Width = 1100; Height = 410; MinimumSize = new Size(840,380);
         BackColor = Color.FromArgb(22,23,29); ForeColor = Color.White;
         Font = new Font("Segoe UI", 10);
@@ -120,7 +120,7 @@ public sealed class MainForm : Form
         login.Click+=async(_,_)=>await Login();
         verify.Click+=async(_,_)=>{if(!VerificationRunning)await RunVerification();};
         copyResult.Click+=(_,_)=>{
-            var snapshot=$"TwoTabDJ 0.4.5 | AUTO={Auto} | stanje={Stage} | aktivna={Active} | prelazi={Completed} | {Host?.Version}\r\n"+
+            var snapshot=$"TwoTabDJ 0.4.6 | AUTO={Auto} | stanje={Stage} | aktivna={Active} | prelazi={Completed} | {Host?.Version}\r\n"+
                 string.Join("\r\n",Decks.Select((d,i)=>$"{(i==0?"A":"B")}: pauza={d.State.Paused}, reklama={d.State.Ad}, vreme={d.State.Time:0.0}/{d.State.Duration:0.0}, BPM={d.State.Bpm:0.0}, analiza={d.State.SampleSeconds:0.0}s, zvuk={d.State.Volume:0.00}, spremna={Ready(i)}"))+"\r\n"+LastFailure;
             Clipboard.SetText(snapshot+(verificationSummary.Length>0?"\r\n"+verificationSummary:""));MessageBox.Show("Stanje je kopirano. Možeš ga nalepiti u razgovor.","TwoTabDJ");
         };
@@ -242,7 +242,7 @@ public sealed class MainForm : Form
             foreach(Control c in Controls)c.Enabled=true;
             await StopCore("");
             var reason=VerificationError.Contains("AUTHENTICATION REQUIRED") ? "YouTube traži prijavu. Klikni „YouTube prijava“, prijavi se, pa „Nastavi posle prijave“." : "Provera nije prošla. Klikni „Kopiraj rezultat“ i pošalji rezultat u razgovor.";
-            verificationSummary="TwoTabDJ 0.4.5 — "+(passed?"PROVERA USPEŠNA":"PROVERA NIJE PROŠLA")+"\r\n"+
+            verificationSummary="TwoTabDJ 0.4.6 — "+(passed?"PROVERA USPEŠNA":"PROVERA NIJE PROŠLA")+"\r\n"+
                 "Provere: "+VerificationChecks+"; prelazi: "+Completed+"; pregledač: "+Host.Version+"\r\n"+
                 (passed?"Automatski prelazi u obe strane, pauzirane početne tačke i preklapanje zvuka su potvrđeni.":reason)+
                 (VerificationError.Length>0?"\r\nDetalj: "+VerificationError.Split('\n')[0]:"");
@@ -331,7 +331,7 @@ public sealed class MainForm : Form
                 if(a.Key!=activeKey&&a.State.Id.Length>0){await StopCore("Aktivna kartica je promenjena. Pripremi kartice i pritisni POČNI.");}
                 else if(Stage=="probing"||Stage=="restoring")await AdvanceProbe();
                 else if(Stage!="idle")await AdvanceTransition();
-                else if(a.State.Usable&&!a.State.Paused&&!a.State.Ended)
+                else if(a.State.Usable&&(!a.State.Paused||a.State.Ended))
                 {
                     if(Math.Abs(a.State.Volume-a.Gain)>.01)await SetGain(Active,a.Gain);
                     if(Ready(1-Active))
@@ -362,7 +362,7 @@ public sealed class MainForm : Form
             }
             DrawStatus();
             if(Stage=="fading"&&Decks.All(d=>d.State.Audible&&d.State.Volume>.03&&d.State.Volume<outputGain*.97))OverlapTicks++;
-            if(Program.LocalTest&&Stage=="fading"&&Decks.All(d=>!d.State.Seeking&&!d.State.Paused))
+            if(Program.LocalTest&&Stage=="fading"&&Decks.All(d=>d.State.Id=="local-test"&&!d.State.Seeking&&!d.State.Paused))
                 CalibrationPhaseErrors.Add(Math.Abs(Mod(Decks[0].State.Time-Decks[1].State.Time+.25,.5)-.25)*1000);
             if(Program.TestMode&&Now-lastEvidence>350)
             {

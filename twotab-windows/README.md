@@ -1,4 +1,4 @@
-# TwoTabDJ 0.4.5 — explicit Start and streaming analysis
+# TwoTabDJ 0.4.6 — explicit Start and streaming analysis
 
 The normal executable opens in preparation mode. It neither starts a test nor changes play/pause, gain, mute or playback rate before the user presses POČNI. Both videos and advertisements can play freely. Start is accepted only when exactly one usable non-ad video plays with sound and the other is paused on actual content. ZAUSTAVI releases control and keeps the active song playing.
 

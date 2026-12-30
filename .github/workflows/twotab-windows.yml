@@ -53,7 +53,7 @@ jobs:
         if: always() && steps.local.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: TwoTabDJ-0.4.5-preview
+          name: TwoTabDJ-0.4.6-preview
           path: publish/TwoTabDJ.exe
           retention-days: 7
       - name: Publish explicitly labelled preview download
@@ -62,8 +62,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          Copy-Item publish/TwoTabDJ.exe publish/TwoTabDJ-0.4.5.exe
+          Copy-Item publish/TwoTabDJ.exe publish/TwoTabDJ-0.4.6.exe
           $hash = (Get-FileHash publish/TwoTabDJ.exe -Algorithm SHA256).Hash.ToLowerInvariant()
           "SHA256: $hash" | Add-Content twotab-windows/TEST_BUILD_NOTES.md
-          gh release create twotab-dj-0.4.5 publish/TwoTabDJ-0.4.5.exe --target $env:GITHUB_SHA --prerelease --title "TwoTabDJ 0.4.5 — Počni, priprema i analiza" --notes-file twotab-windows/TEST_BUILD_NOTES.md
+          gh release create twotab-dj-0.4.6 publish/TwoTabDJ-0.4.6.exe --target $env:GITHUB_SHA --prerelease --title "TwoTabDJ 0.4.6 — Počni, priprema i analiza" --notes-file twotab-windows/TEST_BUILD_NOTES.md
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

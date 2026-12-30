@@ -120,6 +120,14 @@ static class SelfTest
                 await Wait(()=>!f.Decks[0].State.Paused&&f.Decks[1].State.Paused&&!f.Decks[1].State.Seeking,10,"No-beat pair prepared");
                 Assert(await f.StartAutomation(),"Start works without a tempo estimate");
                 await Wait(()=>f.Completed==3,15,"Automatic ending transition works without rhythm data and without transition-now");
+                int endedDeck=f.Active,lateDeck=1-f.Active;
+                await f.Command(endedDeck,"seek(11.9)");
+                await Wait(()=>f.Decks[endedDeck].State.Ended,10,"Current video can finish while the next one is still being prepared");
+                int oldEpoch=f.Decks[lateDeck].Epoch;
+                await f.Decks[lateDeck].Page!.Navigate(noiseUrl+"&late=1");await f.Decks[lateDeck].Page!.Focus();
+                await Wait(()=>f.Decks[lateDeck].Epoch>oldEpoch&&f.Decks[lateDeck].State.Usable,15,"Late replacement becomes ready after the previous video ended");
+                await Wait(()=>f.Completed==4,15,"Late ready video starts automatically without pressing Start again");
+                Assert(f.Auto&&f.Active==lateDeck,"Automation stays armed even after a preparation gap");
             }
             passed=true;
         }
