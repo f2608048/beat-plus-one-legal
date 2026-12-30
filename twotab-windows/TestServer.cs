@@ -29,6 +29,7 @@ sealed class TestServer : IDisposable
             var line=await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5));if(line==null)return;
             var parts=line.Split(' ');if(parts.Length<2)return;
             var path=parts[1].Split('?')[0];string? range=null;
+            File.AppendAllText(Path.Combine(Program.TestPath,"fixture-requests.txt"),DateTime.UtcNow.ToString("O")+" "+path+"\n");
             while(!string.IsNullOrEmpty(line=await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5))))if(line.StartsWith("Range: bytes=",StringComparison.OrdinalIgnoreCase))range=line[13..];
             if(path!="/watch.html"&&path!="/test.wav") { await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"));return; }
             var data=await File.ReadAllBytesAsync(Path.Combine(folder,path[1..]));

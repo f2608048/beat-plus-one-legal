@@ -86,7 +86,7 @@ public sealed class MainForm : Form
         var cancel = new Button { Text = "Otkaži prelaz", Width = 125, Height = 38 };
         foreach(var b in new[]{autoButton,next,cancel,login}) { b.BackColor=Color.FromArgb(43,46,57); b.ForeColor=Color.White; b.FlatStyle=FlatStyle.Flat; }
         autoButton.Click += (_,_) => { Auto=!Auto; armedAt=0; autoButton.Text=Auto?"AUTO UKLJUČEN":"AUTO ISKLJUČEN"; };
-        next.Click += async (_,_) => { if (Stage=="idle" && Active>=0 && Ready(1-Active)) await StartTransition(); };
+        next.Click += async (_,_) => { if (Stage=="idle" && Active>=0 && Ready(1-Active,true)) await StartTransition(true); };
         cancel.Click += async (_,_) => { Auto=false; autoButton.Text="AUTO ISKLJUČEN"; if(Stage!="idle") await Abort("Prelaz otkazan"); };
         mode.Items.AddRange(["Kad pripremim sledeću", "Pred kraj trenutne"]); mode.SelectedIndex=0;
         login.Click+=async(_,_)=>await Login();
@@ -187,10 +187,10 @@ public sealed class MainForm : Form
         var d=Decks[i];d.Gain=Math.Clamp(value,0,1);
         await Command(i,"gain("+d.Gain.ToString("F4",System.Globalization.CultureInfo.InvariantCulture)+")");
     }
-    public bool Ready(int i)
+    public bool Ready(int i,bool allowConsumed=false)
     {
         var d=Decks[i]; var s=d.State;
-        return !d.Navigating && s.Usable && s.Paused && !s.Ended && s.Duration-s.Time>3 && d.Key!=d.Consumed && d.PauseSince>0 && Now-d.PauseSince>1200;
+        return !d.Navigating && s.Usable && s.Paused && !s.Ended && s.Duration-s.Time>3 && (allowConsumed || d.Key!=d.Consumed) && d.PauseSince>0 && Now-d.PauseSince>1200;
     }
     public async Task Poll()
     {
@@ -215,6 +215,7 @@ public sealed class MainForm : Form
             else
             {
                 var a=Decks[Active].State;var b=Decks[1-Active];
+                if(a.Usable && !a.Paused && Math.Abs(a.Volume-Decks[Active].Gain)>.01)await SetGain(Active,Decks[Active].Gain);
                 if(Auto && a.Usable && (!a.Paused||a.Ended) && Ready(1-Active))
                 {
                     if(armedAt==0||nextKey!=b.Key){armedAt=Now;nextKey=b.Key;}
@@ -238,9 +239,9 @@ public sealed class MainForm : Form
         }
         finally{Busy=false;}
     }
-    public async Task StartTransition()
+    public async Task StartTransition(bool manual=false)
     {
-        if(Stage!="idle"||Active<0||!Ready(1-Active))return;
+        if(Stage!="idle"||Active<0||!Ready(1-Active,manual))return;
         incoming=1-Active;cue=Decks[incoming].State.Time;nextKey=Decks[incoming].Key;phaseAt=Now;Stage="starting";
         CueHistory.Add(cue);
         await SetGain(incoming,0);await Command(incoming,"play()");
@@ -272,7 +273,7 @@ public sealed class MainForm : Form
     {
         Stage="idle";armedAt=0;LastFailure=reason;
         await SetGain(incoming,0);await Command(incoming,"pause()");await SetGain(Active,1);
-        Decks[incoming].Consumed=Decks[incoming].Key;
+        Decks[incoming].Consumed=nextKey;
     }
     void DrawStatus()
     {

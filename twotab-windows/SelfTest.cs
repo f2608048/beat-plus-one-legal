@@ -39,9 +39,11 @@ static class SelfTest
             }
             // Non-musical spoken video. No music, audio files or video downloads are used.
             await f.Decks[0].Page!.Navigate(url);
+            await f.Decks[0].Page!.Focus();
             await Wait(()=>f.Decks[0].State.Usable,150,"Video A loaded");
             await f.Command(0,"pause()");
             await f.Decks[1].Page!.Navigate(url);
+            await f.Decks[1].Page!.Focus();
             await Wait(()=>f.Decks[1].State.Usable,150,"Video B loaded");
             await f.Command(1,"pause()");await f.Command(1,"seek(2)");
             await Wait(()=>f.Ready(1)&&Math.Abs(f.Decks[1].State.Time-2)<.1,20,"Paused cue B becomes ready at 2 seconds");
@@ -59,6 +61,7 @@ static class SelfTest
             await f.Command(1,"pause()");
             int previousEpoch=f.Decks[0].Epoch;
             await f.Decks[0].Page!.Navigate(url+"&t=3s");
+            await f.Decks[0].Page!.Focus();
             await Wait(()=>f.Decks[0].Epoch>previousEpoch&&!f.Decks[0].Navigating&&f.Decks[0].State.Usable,150,"Replacement on inactive A loads");
             await f.Command(0,"pause()");await f.Command(0,"seek(3)");
             await Wait(()=>f.Ready(0)&&Math.Abs(f.Decks[0].State.Time-3)<.1,20,"New paused A becomes ready at 3 seconds");
@@ -84,6 +87,7 @@ static class SelfTest
                 await f.Host.FinishLogin();await f.ResumeControl();
                 Assert(f.Host.ProfilePath==profile,"Manual sign-in retains the same isolated browser profile");
                 await f.Decks[0].Page!.Navigate(url);
+            await f.Decks[0].Page!.Focus();
                 await Wait(()=>f.Decks[0].State.Usable,20,"Browser reconnects after manual sign-in window closes");
                 Assert(await f.Script(0,"localStorage.getItem('twotab-test')")=="\"profile-kept\"","Harmless fixture data persists across normal-browser sign-in mode");
             }
@@ -99,7 +103,7 @@ static class SelfTest
                 {
                     await f.Command(i,"pause()");
                     await f.Decks[i].Page!.Screenshot(Path.Combine(Program.TestPath,$"youtube-{i}.png"));
-                    var text=await f.Script(i,"JSON.stringify({url:location.href,text:document.body?.innerText?.slice(0,16000),media:window.__twoTabDJ?.state()})");
+                    var text=await f.Script(i,"JSON.stringify({url:location.href,text:document.body?.innerText?.slice(0,16000),media:window.__twoTabDJ?.state(),network:document.querySelector('video')?.networkState,source:document.querySelector('video')?.currentSrc,resources:performance.getEntriesByType('resource').map(x=>({name:x.name,duration:x.duration,bytes:x.transferSize}))})");
                     File.WriteAllText(Path.Combine(Program.TestPath,$"page-{i}.json"),text);
                 }catch(Exception e){File.WriteAllText(Path.Combine(Program.TestPath,$"capture-error-{i}.txt"),e.Message);}
             }
