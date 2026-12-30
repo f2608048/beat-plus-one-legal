@@ -93,7 +93,7 @@ public sealed class BrowserHost : IAsyncDisposable
             var session=(await Send("Target.attachToTarget",new{targetId=target,flatten=true})).GetProperty("sessionId").GetString()!;
             var page=new BrowserPage(this,target,session);sessions[session]=page;pages.Add(page);
             await Send("Page.enable",session:session);
-            await Send("Page.addScriptToEvaluateOnNewDocument",new{source=Program.Resource("analysis.js")+"\n"+Program.Resource("bridge.js").Replace("'__SLOT__'",JsonSerializer.Serialize(i==0?"A":"B"))},session);
+            await Send("Page.addScriptToEvaluateOnNewDocument",new{source=Program.Resource("analysis.js")+"\n"+Program.Resource("studio-audio.js")+"\n"+Program.Resource("bridge.js").Replace("'__SLOT__'",JsonSerializer.Serialize(i==0?"A":"B"))},session);
         }
         Pages=pages.ToArray();
     }

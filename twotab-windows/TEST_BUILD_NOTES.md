@@ -1,15 +1,11 @@
-# TwoTabDJ Studio 0.7.2 — musical timing and performance controls preview
+# TwoTabDJ Studio 0.8.0 — preview
 
-Standalone Windows x64 EXE; needs installed normal Chrome/Edge. Close the previous app before opening. No extension, Developer Mode or separate .NET installation.
+New: audio/MIDI panel; master output selection; independent pre-fader headphone monitoring on a different permitted output; explicit stereo WAV recording of the two deck master signals; Windows MIDI Note/absolute CC input, learn/delete/persistent mappings and bounded control dispatch. No extension or Developer Mode installation.
 
-Keeps the manual DJ console, cues/hot cues, loops, tempo/pitch lock, EQ/filter, crossfader and separate Auto DJ window. AUTO DJ and POČNI become available only for a valid prepared pair (one audible real video playing, the other real video loaded and paused, no ad/error/seek). Already armed Auto can always be opened/stopped.
+Preserves manual console, eight hot cues, loops, EQ/filter/echo/reverb, explicit POČNI, readiness/ad guards and adaptive Auto DJ without a 2:30 deadline.
 
-Auto chooses and combines transition duration, close-tempo alignment, bass exchange, filtering, midrange attenuation, echo or reverb based on live measurements of both streams. Includes sparse harmonic blends, dense-spectrum filter transitions, filtered echo for mismatched tempos, short ramps from silence and direct fade when audio processing cannot be used. Echo/reverb are real audio effects, with cleanup on completion/cancellation. Incoming selected cue is retained.
+Release publication is gated on the new Windows studio suite plus the existing manual, mix and Auto suites. Test material is local nonmusical calibration. No protected music is included or fetched. Physical MIDI/controller, two physical output devices, the user's Windows 10 laptop, real YouTube music/advertisements and sign-in are not end-to-end verified.
 
-POČNI remains explicit. Automatic switching stays armed between replacements. The former 2:30 ceiling is removed. Timing uses a recent measured sustained energy change after the opening, or the ending with room for the entire transition at the current playback rate. Ads/unready content remain blocked. A bounded sparse-rhythm tail loop may bridge a short preparation gap.
+Recording writes a standard stereo WAV (48 kHz / 16-bit) and JSON diagnostics, only after explicit Record. No microphone or headphone cue is part of the recording. The device-list permission prompt may mention microphone; its stream is immediately stopped. Recording and routing depend on browser audio capture availability. Use material you are authorized to record.
 
-Validation uses actual Windows native controls and Chrome pages with nonmusical local calibration audio and simulated ad DOM states. Includes real measured strategy selection, output filter/echo/reverb behavior and the existing Auto regression. It does not verify real YouTube music, Google sign-in, every ad, or physical speaker sound on the user's Windows 10 laptop.
-
-This is a rule-based adaptive preview, not a complete professional DJ suite. No semantic lyric/wordplay/vocal detection, stem separation, full-track structure analysis, scratch/backspin, guaranteed seamless YouTube loops, separate headphone routing, recording/export or guaranteed human-DJ-quality transitions. No copyrighted music is downloaded or bundled. Binary is unsigned; Windows may show a reputation prompt.
-
-New Performans panel: eight persistent hot cues per deck, optional beat-grid cue/loop quantization, +/-4 and +/-16 beat jumps, 16/32-beat loops, manual echo/reverb, actual output peak meters, and ranked transition alternatives with reasons. Existing four hot cues migrate without loss. Test signala runs local calibration in a separate process and leaves the user's prepared tabs in place.
+Still absent: source-separation models/stems, professional low-latency scratch/DVS/HID, relative jog encoders, semantic full-track verse/chorus/vocal analysis, whole-playlist arrangement, signed installer. This is an unsigned preview, not a complete professional-suite replacement or a claim of world-leading quality.

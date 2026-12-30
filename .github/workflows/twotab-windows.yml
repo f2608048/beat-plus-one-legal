@@ -24,6 +24,17 @@ jobs:
         run: |
           dotnet publish TwoTabDJ.csproj -c Release -o ../publish
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify studio audio recording and MIDI integration
+        id: studio
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory evidence/studio -Force
+          $out = Join-Path $PWD 'evidence/studio'
+          $p = Start-Process publish/TwoTabDJ.exe -ArgumentList @('--self-test-studio-local', $out) -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); throw 'Studio test timeout' }
+          Get-Content evidence/studio/studio-result.json -ErrorAction SilentlyContinue
+          Get-Content evidence/studio/startup-error.txt -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw 'Studio test failed' }
       - name: Verify native DJ console, cues, loops, tempo, EQ and shared Auto window
         id: dj
         shell: pwsh
@@ -75,22 +86,25 @@ jobs:
             evidence/dj/*.png
             evidence/mix/*.json
             evidence/mix/*.txt
+            evidence/studio/*.json
+            evidence/studio/*.txt
+            evidence/studio/*.png
           retention-days: 3
       - name: Save Windows candidate
-        if: always() && steps.local.outcome == 'success' && steps.dj.outcome == 'success' && steps.mix.outcome == 'success'
+        if: always() && steps.local.outcome == 'success' && steps.dj.outcome == 'success' && steps.mix.outcome == 'success' && steps.studio.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: TwoTabDJ-0.7.2-preview
+          name: TwoTabDJ-0.8.0-preview
           path: publish/TwoTabDJ.exe
           retention-days: 7
       - name: Publish explicitly labelled preview download
-        if: always() && steps.local.outcome == 'success' && steps.dj.outcome == 'success' && steps.mix.outcome == 'success'
+        if: always() && steps.local.outcome == 'success' && steps.dj.outcome == 'success' && steps.mix.outcome == 'success' && steps.studio.outcome == 'success'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          Copy-Item publish/TwoTabDJ.exe publish/TwoTabDJ-0.7.2.exe
+          Copy-Item publish/TwoTabDJ.exe publish/TwoTabDJ-0.8.0.exe
           $hash = (Get-FileHash publish/TwoTabDJ.exe -Algorithm SHA256).Hash.ToLowerInvariant()
           "SHA256: $hash" | Add-Content twotab-windows/TEST_BUILD_NOTES.md
-          gh release create twotab-dj-0.7.2 publish/TwoTabDJ-0.7.2.exe --target $env:GITHUB_SHA --prerelease --title "TwoTabDJ Studio 0.7.2 — Musical timing and performance controls" --notes-file twotab-windows/TEST_BUILD_NOTES.md
+          gh release create twotab-dj-0.8.0 publish/TwoTabDJ-0.8.0.exe --target $env:GITHUB_SHA --prerelease --title "TwoTabDJ Studio 0.8.0 — Audio routing, MIDI and mix recording" --notes-file twotab-windows/TEST_BUILD_NOTES.md
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

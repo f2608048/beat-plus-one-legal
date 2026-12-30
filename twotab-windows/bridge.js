@@ -9,6 +9,7 @@
   let loopStart=0,loopEnd=0,loopEnabled=false,loopCycles=0;
   let echoWet=0,reverbWet=0,echoBeat=.5,dryLevel=1;
   let fxWanted=false,fxActive=false,fx=null,eq={low:0,mid:0,high:0,filter:0};
+  const studio=new StudioAudio(()=>({ctx,source,v:video(),meter:fx?.meter,fxActive,ad:ad()}));
   function dropFx(){
     if(fx){try{source?.disconnect(fx.low);for(const n of Object.values(fx))n.disconnect?.();}catch{}}
     fx=null;fxActive=false;
@@ -63,7 +64,7 @@
     gain=Math.max(0,Math.min(1,value));apply();
   }
   function disconnect(){
-    dropFx();
+    studio.reset();dropFx();
     try{processor?.disconnect();source?.disconnect();stream?.getTracks().forEach(t=>t.stop());ctx?.close();}catch{}
     processor=source=stream=ctx=sourceVideo=null;lastMediaTime=-1;
   }
@@ -94,7 +95,7 @@
     const v=video();if(!v)return{id,revision,pending,hasVideo:false};
     const isAd=ad();
     if(isAd!==wasAd){disconnect();retryAt=0;if(isAd)rhythm=new RhythmAnalyzer();wasAd=isAd;}
-    apply();capture(v);const measures=rhythm.result();
+    apply();capture(v);studio.tick();const measures=rhythm.result();
     measures.bpm/=v.playbackRate;measures.beatOrigin*=v.playbackRate;measures.accentOrigin*=v.playbackRate;if(measures.boundaryTime>=0)measures.boundaryTime*=v.playbackRate;
     let fxRms=0,outputPeak=v.paused||v.muted?0:lastPeak*v.volume;if(fxActive&&fx){const data=new Float32Array(512);fx.meter.getFloatTimeDomainData(data);fxRms=Math.sqrt(data.reduce((a,b)=>a+b*b,0)/512);outputPeak=data.reduce((a,b)=>Math.max(a,Math.abs(b)),0);}
     const levels=rhythm.levels;const wave=[];for(let i=Math.max(0,levels.length-600);i<levels.length;i+=4)wave.push(levels[i]);
@@ -104,7 +105,7 @@
       blockReason:v.readyState===0&&/sign in to confirm you.re not a bot/i.test(document.body?.innerText||'')?'YouTube requires sign-in to confirm you are not a bot':'',
       analysis:!!processor&&ctx?.state==='running',audioError,...measures};
   }
-  window.__twoTabDJ={state,
+  window.__twoTabDJ={state,studio,
     gain(value){control(value);return state();},
     manualRate,
     pitchLock(enabled){const v=video();if(v){if(!managed)control(v.muted?0:v.volume);v.preservesPitch=!!enabled;}return state();},
@@ -141,6 +142,6 @@
   document.addEventListener('yt-navigate-finish',()=>{pending=false;});
   new MutationObserver(apply).observe(document,{subtree:true,childList:true});
   document.addEventListener('ended',e=>{if(managed&&e.target===video()&&!ad())e.stopImmediatePropagation();},true);
-  setInterval(()=>{apply();const v=video();if(v)capture(v);},100);
+  setInterval(()=>{apply();const v=video();if(v)capture(v);studio.tick();},100);
   setInterval(()=>{const v=video();if(loopEnabled&&v&&!v.paused&&!v.seeking&&!ad()&&v.currentTime>=loopEnd-.012){v.currentTime=loopStart;loopCycles++;}},20);
 })();

@@ -49,3 +49,13 @@ Not implemented: semantic verse/chorus/drop recognition, singing/word/lyric reco
 A modeless secondary panel shares the same two decks. Eight persistent hot cues per video (older four-slot banks migrate without losing cues), optional measured-grid cue/loop quantization, +/-4 and +/-16 beat jumps, 16/32 beat loops, independent live echo/reverb controls, and output peak meters in dBFS. Quantization leaves positions unchanged when a stable measured grid is absent; beat jump reports unavailable instead of inventing a tempo. Manual effects retain EQ/filter settings. Reset clears the whole effect chain. These are original basic implementations, not imported proprietary algorithms.
 
 The documented ten-product review and implemented/deferred mapping is in FEATURE_REVIEW.md.
+
+## 0.8.0 studio audio and MIDI
+
+AUDIO / MIDI opens a separate panel sharing the existing two tabs. Master output and a different headphone output can be selected from browser-permitted devices. For a complete device list, click Prikaži audio uređaje and respond in the owned browser; the short microphone permission stream is immediately stopped, never connected to processing/recording. Headphone monitoring is pre-fader; play the desired deck with its master channel gain at zero. Hot unplug disables the cue route instead of sending cue to speakers. Full-page navigation resets cue monitoring, which must be explicitly enabled again.
+
+Recording is explicit, streams bounded PCM packets from the actual direct/processed output paths and sums both deck clocks into a 48 kHz stereo WAV. No entire-track buffer or download is used. Files are continuously flushed with a repaired RIFF header and a diagnostic JSON on stop. Other applications and the microphone are excluded. Browser navigation, unavailable captures, CPU load or audio device changes can interrupt recording. Recording is not a sample-accurate hardware recorder. File limit is 4 GB; partial data is preserved on errors.
+
+MIDI uses Windows winmm input and a message-only window. Connect an input, choose an action, click Nauči and move a pad or absolute CC control. Mapping persists by device name, channel, message family and controller/note number. Button actions use rising-edge detection; continuous control updates are coalesced. MIDI manual playback/mix control disarms Auto. MIDI clock/system messages, SysEx, HID, jog/scratch/DVS and relative encoders are not interpreted.
+
+Implementation references: https://learn.microsoft.com/en-us/windows/win32/api/mmeapi/nf-mmeapi-midiinopen and https://developer.chrome.com/blog/audiocontext-setsinkid . No proprietary DJ software code/models are copied.

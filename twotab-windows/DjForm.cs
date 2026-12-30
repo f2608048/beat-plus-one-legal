@@ -62,10 +62,14 @@ public sealed class DjForm : Form
     public double[] Echo {get;}=[0,0];
     public double[] Reverb {get;}=[0,0];
     PerformanceForm? performance;
+    StudioForm? studio;
+    public MixRecorder Recorder {get;}
+    public void ShowStudio(){if(studio==null||studio.IsDisposed)studio=new StudioForm(this);studio.Show(this);studio.BringToFront();}
     public void ShowPerformance(){if(performance==null||performance.IsDisposed)performance=new PerformanceForm(this);performance.Show(this);performance.BringToFront();}
     public DjForm()
     {
-        Text="TwoTabDJ Studio — 0.7.2";BackColor=Color.FromArgb(16,20,28);ForeColor=Ink;Font=new Font("Segoe UI",9);
+        Recorder=new MixRecorder(this);
+        Text="TwoTabDJ Studio — 0.8.0";BackColor=Color.FromArgb(16,20,28);ForeColor=Ink;Font=new Font("Segoe UI",9);
         AutoScaleMode=AutoScaleMode.Dpi;MinimumSize=new Size(980,690);
         Size=new Size(Math.Min(1180,Screen.PrimaryScreen!.WorkingArea.Width),Math.Min(800,Screen.PrimaryScreen.WorkingArea.Height));
         StartPosition=FormStartPosition.CenterScreen;
@@ -73,12 +77,13 @@ public sealed class DjForm : Form
         try{cues=JsonSerializer.Deserialize<Dictionary<string,CueBank>>(File.ReadAllText(cueFile))??new();}catch{cues=new();}
         var root=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=4,Padding=new Padding(14)};
         root.RowStyles.Add(new(SizeType.Absolute,55));root.RowStyles.Add(new(SizeType.Percent,100));root.RowStyles.Add(new(SizeType.Absolute,88));root.RowStyles.Add(new(SizeType.Absolute,30));
-        var top=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=5};top.ColumnStyles.Add(new(SizeType.Percent,100));foreach(int w in new[]{125,120,140,95})top.ColumnStyles.Add(new(SizeType.Absolute,w));
+        var top=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=6};top.ColumnStyles.Add(new(SizeType.Percent,100));foreach(int w in new[]{115,105,110,120,85})top.ColumnStyles.Add(new(SizeType.Absolute,w));
         top.Controls.Add(new Label{Text="TwoTabDJ  /  STUDIO",Font=new Font("Segoe UI",20,FontStyle.Bold),Dock=DockStyle.Fill},0,0);
         Style(AutoButton,"AUTO DJ ↗");AutoButton.Enabled=false;AutoButton.Click+=(_,_)=>ShowAuto();top.Controls.Add(AutoButton,1,0);
         top.Controls.Add(Button("PERFORMANS",()=>{ShowPerformance();return Task.CompletedTask;}),2,0);
-        top.Controls.Add(Button("YouTube prijava",async()=>await Engine.Login()),3,0);
-        top.Controls.Add(Button("Uputstvo",()=>{MessageBox.Show("1. Otvori pesme u karticama A i B.\n2. Ručno koristi PLAY, CUE, tempo, petlje i mikser.\n3. Za automatiku otvori AUTO DJ, ostavi jednu pesmu da svira, drugu pauziraj i stisni POČNI.\n\nHOT CUE: prvi klik pamti poziciju, sledeći je pušta. Desni klik nudi izmenu/brisanje. CUE vraća i pauzira.\n\nRučna komanda prekida automatiku. Zatvaranje AUTO DJ prozora je samo sakriva.\n\nPERFORMANS otvara 8 hot cue tačaka, skokove po ritmu, kvantizaciju, echo/reverb i pregled plana. Auto nema ograničenje 2:30.\n\nTalasi prikazuju poslednji analizirani deo. BPM/tonalitet su procene. YouTube petlje i Sync zavise od baferovanja. Ovaj program ne snima niti preuzima pesme.","TwoTabDJ — uputstvo");return Task.CompletedTask;}),4,0);
+        top.Controls.Add(Button("AUDIO / MIDI",()=>{ShowStudio();return Task.CompletedTask;}),3,0);
+        top.Controls.Add(Button("YouTube prijava",async()=>await Engine.Login()),4,0);
+        top.Controls.Add(Button("Uputstvo",()=>{MessageBox.Show("1. Otvori pesme u karticama A i B.\n2. Ručno koristi PLAY, CUE, tempo, petlje i mikser.\n3. Za automatiku otvori AUTO DJ, ostavi jednu pesmu da svira, drugu pauziraj i stisni POČNI.\n\nHOT CUE: prvi klik pamti poziciju, sledeći je pušta. Desni klik nudi izmenu/brisanje. CUE vraća i pauzira.\n\nRučna komanda prekida automatiku. Zatvaranje AUTO DJ prozora je samo sakriva.\n\nPERFORMANS otvara 8 hot cue tačaka, skokove po ritmu, kvantizaciju, echo/reverb i pregled plana. Auto nema ograničenje 2:30.\n\nTalasi prikazuju poslednji analizirani deo. BPM/tonalitet su procene. YouTube petlje i Sync zavise od baferovanja. AUDIO / MIDI otvara izbor izlaza, preslušavanje, snimanje master miksa i povezivanje kontrolera. Snimanje je isključeno dok ga sam ne pokreneš.","TwoTabDJ — uputstvo");return Task.CompletedTask;}),5,0);
         var decks=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1};decks.ColumnStyles.Add(new(SizeType.Percent,50));decks.ColumnStyles.Add(new(SizeType.Percent,50));
         for(int i=0;i<2;i++)decks.Controls.Add(BuildDeck(i),i,0);
         var mixer=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=3,RowCount=2,BackColor=Surface,Padding=new Padding(8)};
@@ -90,8 +95,8 @@ public sealed class DjForm : Form
         root.Controls.Add(top,0,0);root.Controls.Add(decks,0,1);root.Controls.Add(mixer,0,2);root.Controls.Add(status,0,3);Controls.Add(root);
         status.Text="Otvaranje dve YouTube kartice…";
         refresh.Tick+=(_,_)=>RefreshState();
-        Shown+=async(_,_)=>{await Engine.Initialize();ready=Engine.Host?.Pages.Length==2;if(!ready)LastAction="Pokretanje nije uspelo: "+Engine.LastFailure;Activate();BringToFront();refresh.Start();if(Program.DjTest)await DjSelfTest.Run(this);};
-        FormClosing+=async(_,e)=>{if(closing)return;e.Cancel=true;closing=true;refresh.Stop();await Engine.Shutdown();Close();};
+        Shown+=async(_,_)=>{await Engine.Initialize();ready=Engine.Host?.Pages.Length==2;if(!ready)LastAction="Pokretanje nije uspelo: "+Engine.LastFailure;Activate();BringToFront();refresh.Start();if(Program.DjTest)await DjSelfTest.Run(this);if(Program.StudioTest)await StudioSelfTest.Run(this);};
+        FormClosing+=async(_,e)=>{if(closing)return;e.Cancel=true;closing=true;refresh.Stop();studio?.Shutdown();await Recorder.Stop();await Engine.Shutdown();Close();};
     }
     static void Style(Button b,string text){b.Text=text;b.Dock=DockStyle.Fill;b.FlatStyle=FlatStyle.Flat;b.FlatAppearance.BorderColor=Color.FromArgb(63,75,95);b.BackColor=Color.FromArgb(36,44,59);b.ForeColor=Ink;b.Margin=new Padding(3);b.UseVisualStyleBackColor=false;}
     Button Button(string text,Func<Task> action){var b=new Button();Style(b,text);b.Click+=async(_,_)=>await Act(action);return b;}
@@ -198,6 +203,27 @@ public sealed class DjForm : Form
     public async Task ApplyMix(){await Manual();double x=cross.Value/1000d,m=master.Value/100d;await Engine.SetGain(0,m*DeckUi[0].Volume.Value/100d*Math.Cos(x*Math.PI/2));await Engine.SetGain(1,m*DeckUi[1].Volume.Value/100d*Math.Sin(x*Math.PI/2));LastAction="Ručni mikser.";}
     public async Task ApplyFx(int i){RequireContent(i);await Manual();await SendFx(i);}
     public async Task ResetFx(int i){var u=DeckUi[i];u.Low.Value=u.Mid.Value=u.High.Value=u.Filter.Value=0;Echo[i]=Reverb[i]=0;await Manual();await Engine.Command(i,"fx(0,0,0,0,false)");}
+    public Task ExecuteMidi(string action,int value)=>Act(async()=>
+    {
+        double x=Math.Clamp(value,0,127)/127d;
+        if(action=="Cross"){await SetCrossfader((int)Math.Round(x*1000));return;}
+        if(action=="Master"){master.Value=(int)Math.Round(x*100);await ApplyMix();return;}
+        if(action=="StopAuto"){await Engine.StopAutomation();return;}
+        if(action.Length<3||action[1]!='.')return;int i=action[0]=='A'?0:1;string control=action[2..];var u=DeckUi[i];
+        if(control.StartsWith("Hot")&&int.TryParse(control[3..],out int hot)&&hot>=1&&hot<=8){await HotCue(i,hot-1);return;}
+        switch(control)
+        {
+            case "Play":await TogglePlay(i);break;case "Cue":await RecallCue(i);break;case "Sync":await Sync(i);break;
+            case "Volume":u.Volume.Value=(int)Math.Round(x*100);await ApplyMix();break;
+            case "Tempo":await SetTempo(i,.92+x*.16);break;
+            case "Low":u.Low.Value=(int)Math.Round(x*24-12);await ApplyFx(i);break;
+            case "Mid":u.Mid.Value=(int)Math.Round(x*24-12);await ApplyFx(i);break;
+            case "High":u.High.Value=(int)Math.Round(x*24-12);await ApplyFx(i);break;
+            case "Filter":u.Filter.Value=(int)Math.Round(x*200-100);await ApplyFx(i);break;
+            case "Loop4":await BeatLoop(i,4);break;case "Loop8":await BeatLoop(i,8);break;case "LoopOff":await SetLoop(i,false);break;
+            case "CueMonitor":ShowStudio();await studio!.ToggleCue(i);break;
+        }
+    });
     static string Time(double t)=>TimeSpan.FromSeconds(Math.Max(0,t)).ToString(@"mm\:ss");
     public void RefreshState()
     {
