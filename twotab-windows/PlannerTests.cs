@@ -5,7 +5,7 @@ static class PlannerTests
     {
         var checks=new List<string>();
         void Check(bool ok,string name){if(!ok)throw new Exception("Planner: "+name);checks.Add(name);}
-        MediaState S()=>new(){HasVideo=true,Id="fixture",Ready=4,Duration=180,Time=20,Analysis=true,SampleSeconds=14,Bpm=120,BpmConfidence=.9,TempoStability=.95,Rate=1,RecentRms=.05,MidRatio=.7,Density=.3,KeyIndex=-1};
+        MediaState S()=>new(){HasVideo=true,Paused=false,Id="fixture",Ready=4,Duration=180,Time=20,Analysis=true,SampleSeconds=14,Bpm=120,BpmConfidence=.9,TempoStability=.95,Rate=1,RecentRms=.05,MidRatio=.7,Density=.3,KeyIndex=-1};
         var a=S();var b=S();
         Check(TransitionPlanner.Choose(a,b).Kind=="short","Stable compatible beats without invented harmony choose a short blend");
         a.KeyIndex=b.KeyIndex=0;a.KeyConfidence=b.KeyConfidence=.8;
