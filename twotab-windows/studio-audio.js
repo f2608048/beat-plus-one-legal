@@ -2,7 +2,7 @@
 class StudioAudio {
   constructor(get) {
     this.get=get;this.master='';this.cueId='';this.cueOn=false;this.cueLevel=.3;
-    this.outputs=[];this.permission='';this.error='';this.route=null;this.routeVersion=0;
+    this.outputs=[];this.permission='';this.error='';this.route=null;this.routeWanted=false;
     this.cue=null;this.recording=false;this.packets=[];this.dropped=0;this.rec=null;
     this.devices();
     navigator.mediaDevices?.addEventListener('devicechange',()=>{this.cueOn=false;this.dropCue();this.devices();this.error='Promenjen audio uređaj. Ponovo proveri izlaze i uključi slušalice.';});
@@ -19,7 +19,7 @@ class StudioAudio {
     if(on&&(!cue||cue===master||(m?.group&&m.group===c?.group)))throw Error('Za odvojeno preslušavanje izaberi drugi fizički izlaz.');
     if(this.master!==master){this.master=master;this.route=null;}
     if(this.cueId!==cue){this.cueId=cue;this.dropCue();}
-    this.cueOn=!!on;this.cueLevel=Math.max(0,Math.min(1,level));this.error='';this.tick();return this.status();
+    this.routeWanted=true;this.cueOn=!!on;this.cueLevel=Math.max(0,Math.min(1,level));this.error='';this.tick();return this.status();
   }
   dropCue(){if(this.cue){try{this.cue.source.disconnect(this.cue.gain);this.cue.gain.disconnect();this.cue.audio.pause();this.cue.audio.srcObject=null;}catch{}}this.cue=null;}
   dropRecord(){if(this.rec){for(const n of this.rec.nodes){try{n.input.disconnect(n.processor);n.processor.disconnect();}catch{}}}this.rec=null;}
@@ -27,9 +27,9 @@ class StudioAudio {
   tick(){
     const a=this.get();
     if(!a.v)return;
-    if(!this.route||this.route.ctx!==a.ctx||this.route.v!==a.v||this.route.master!==this.master){
+    if(this.routeWanted&&(!this.route||this.route.ctx!==a.ctx||this.route.v!==a.v||this.route.master!==this.master)){
       const route=this.route={ctx:a.ctx,v:a.v,master:this.master};
-      Promise.all([a.v.setSinkId?.(this.master),a.ctx?.setSinkId?.(this.master)]).catch(e=>{if(this.route===route)this.error='Izlaz: '+e.message;});
+      Promise.all([a.v.sinkId!==this.master?a.v.setSinkId?.(this.master):undefined,a.ctx&&a.ctx.sinkId!==this.master?a.ctx.setSinkId?.(this.master):undefined]).catch(e=>{if(this.route===route)this.error='Izlaz: '+e.message;});
     }
     if(!this.cueOn||a.ad){this.dropCue();}
     else if(a.ctx&&a.source){

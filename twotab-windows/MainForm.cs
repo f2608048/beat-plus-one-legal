@@ -209,7 +209,7 @@ public sealed class MainForm : Form
             await BindPages();
             readyOnce=true;timer.Start();
             if(Program.MixTest)await MixSelfTest.Run(this);
-            else if(Program.TestMode&&!Program.InteractiveTest&&!Program.DjTest)await SelfTest.Run(this);
+            else if(Program.TestMode&&!Program.InteractiveTest&&!Program.DjTest&&!Program.StudioTest)await SelfTest.Run(this);
             else if(Program.InteractiveTest)
             {
                 bool passed=await RunVerification();
