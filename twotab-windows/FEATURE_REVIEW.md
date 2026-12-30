@@ -15,7 +15,7 @@ This is a review of official product documentation, not hands-on testing of all 
 | [DJ.Studio](https://dj.studio/automix) | Key/BPM-aware ordering and editable transitions on a timeline | Displays ranked executable transition combinations and reasons for the current two decks. No whole-playlist reordering or rendered mix export. |
 | [Ableton Live](https://www.ableton.com/en/live/what-is-live) | Live effect combinations, tempo-linked performance | Independent live delay/reverb and combined automatic effect plans. No instruments, clip DAW, plugin host, Ableton Link or producer workstation. |
 
-## 0.7.1 delivery scope
+## 0.7.2 delivery scope
 
 Two ordinary app-owned YouTube browser tabs; manual console; separate Auto panel with explicit POČNI; valid-pair activation; no fixed 2:30 limit. Transition scheduling responds to fresh measured sustained energy changes after the opening, otherwise reserves an ending window for startup and the full fade. Recurring accent alignment is only used when measured; it is not presented as song-section recognition.
 

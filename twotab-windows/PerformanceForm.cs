@@ -28,7 +28,7 @@ public sealed class PerformanceForm : Form
     Button Button(string text,Func<Task> action)
     {
         var b=new Button{Text=text,Dock=DockStyle.Fill,FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(36,44,59),ForeColor=Color.White,Margin=new Padding(3)};
-        b.Click+=async(_,_)=>await Act(action);return b;
+        b.FlatAppearance.BorderColor=Color.FromArgb(63,75,95);b.Click+=async(_,_)=>await Act(action);return b;
     }
     async Task Act(Func<Task> action)
     {
@@ -41,8 +41,9 @@ public sealed class PerformanceForm : Form
     }
     Control Deck(int i)
     {
-        var p=new TableLayoutPanel{Dock=DockStyle.Fill,RowCount=10,ColumnCount=1,BackColor=Color.FromArgb(27,33,45),Padding=new Padding(8),Margin=new Padding(5)};
+        var p=new TableLayoutPanel{Dock=DockStyle.Fill,RowCount=11,ColumnCount=1,BackColor=Color.FromArgb(27,33,45),Padding=new Padding(8),Margin=new Padding(5)};
         foreach(int h in new[]{52,28,28,36,36,36,36,32,45,45})p.RowStyles.Add(new(SizeType.Absolute,h));
+        p.RowStyles.Add(new(SizeType.Percent,100));
         info[i].Dock=DockStyle.Fill;p.Controls.Add(info[i],0,0);levels[i].Dock=DockStyle.Fill;levels[i].Maximum=100;p.Controls.Add(levels[i],0,1);
         meters[i].Dock=DockStyle.Fill;p.Controls.Add(meters[i],0,2);
         for(int k=0;k<8;k++)
@@ -53,7 +54,7 @@ public sealed class PerformanceForm : Form
         p.Controls.Add(Row(pads[i].Take(4).ToArray()),0,3);p.Controls.Add(Row(pads[i].Skip(4).ToArray()),0,4);
         p.Controls.Add(Row(Button("−16",()=>owner.BeatJump(i,-16)),Button("−4",()=>owner.BeatJump(i,-4)),Button("+4",()=>owner.BeatJump(i,4)),Button("+16",()=>owner.BeatJump(i,16))),0,5);
         p.Controls.Add(Row(Button("PETLJA 16",()=>owner.BeatLoop(i,16)),Button("PETLJA 32",()=>owner.BeatLoop(i,32)),Button("IZLAZ IZ PETLJE",()=>owner.SetLoop(i,false))),0,6);
-        quantize[i].Text="KVANTIZACIJA CUE / PETLJE";quantize[i].Checked=owner.Quantize[i];quantize[i].CheckedChanged+=(_,_)=>{if(!updating)owner.Quantize[i]=quantize[i].Checked;};p.Controls.Add(quantize[i],0,7);
+        quantize[i].Dock=DockStyle.Fill;quantize[i].Text="KVANTIZACIJA CUE / PETLJE";quantize[i].Checked=owner.Quantize[i];quantize[i].CheckedChanged+=(_,_)=>{if(!updating)owner.Quantize[i]=quantize[i].Checked;};p.Controls.Add(quantize[i],0,7);
         for(int k=0;k<2;k++)
         {
             var slider=k==0?echo[i]:space[i];slider.Minimum=0;slider.Maximum=k==0?50:40;slider.TickStyle=TickStyle.None;slider.AutoSize=false;

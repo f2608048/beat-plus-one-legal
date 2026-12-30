@@ -1,4 +1,4 @@
-# TwoTabDJ Studio 0.7.1 — manual DJ console + Auto DJ
+# TwoTabDJ Studio 0.7.2 — manual DJ console + Auto DJ
 
 The normal executable opens a native Windows manual DJ console. Its AUTO DJ button opens the existing automation panel as a second window using the same two Chrome/Edge tabs and browser profile. Closing that panel hides it; closing the main console closes the app-owned browser. The actual YouTube pages remain in normal Chrome/Edge, not embedded webviews. No extension or Developer Mode is required. A compatible installed Chrome or Edge is required.
 
@@ -32,7 +32,7 @@ The former 150-second limit is removed at the user's request. A fresh measured s
 Native DJ test: TwoTabDJ.exe --self-test-dj-local <directory>
 
 
-## Adaptive transition planner (0.7.1)
+## Adaptive transition planner (0.7.2)
 The main AUTO DJ button and POČNI are disabled until there is exactly one actual audible playing video, a valid loaded paused next video with remaining duration, no advertisement/error/seeking, and an executable plan. Already armed Auto DJ can always be opened/stopped even while the next track is not ready. State is revalidated on Start. Preview readiness is read-only and does not change either player.
 
 Streaming measurements now include recent RMS, averaged bass/mid/high spectral power, spectral flatness, active-sound density, tempo stability, recurring accent periods where evidence exists, and sustained energy boundaries. No verse/chorus labels, lyrics or vocal identity are invented. Equal pulses do not imply a meter; noise and sparse transients are excluded from key labeling. Rhythm/key estimates remain estimates from sampled segments.
@@ -45,7 +45,7 @@ The planner now ranks executable combinations, retaining a conservative fade alt
 
 Not implemented: semantic verse/chorus/drop recognition, singing/word/lyric recognition, wordplay matching, stems/vocal isolation, scratching/backspin, professional downbeat/meter classification across all music, whole-song look-ahead, crowd response, or export/recording. The engine is an adaptive rule-based controller, not equivalent to a complete professional DJ suite or a human DJ. Real YouTube sign-in/advertisement testing remains unverified; Windows tests use local calibration audio only.
 
-## Performans controls (0.7.1)
+## Performans controls (0.7.2)
 A modeless secondary panel shares the same two decks. Eight persistent hot cues per video (older four-slot banks migrate without losing cues), optional measured-grid cue/loop quantization, +/-4 and +/-16 beat jumps, 16/32 beat loops, independent live echo/reverb controls, and output peak meters in dBFS. Quantization leaves positions unchanged when a stable measured grid is absent; beat jump reports unavailable instead of inventing a tempo. Manual effects retain EQ/filter settings. Reset clears the whole effect chain. These are original basic implementations, not imported proprietary algorithms.
 
 The documented ten-product review and implemented/deferred mapping is in FEATURE_REVIEW.md.
