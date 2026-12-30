@@ -48,8 +48,8 @@ public sealed class DjForm : Form
     public DeckUi[] DeckUi {get;}=[new(),new()];
     public Button AutoButton {get;}=new();
     readonly Label status=new(){Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true};
-    readonly TrackBar cross=new(){Minimum=0,Maximum=1000,Value=500,TickStyle=TickStyle.None,Dock=DockStyle.Fill};
-    readonly TrackBar master=new(){Minimum=0,Maximum=100,Value=100,TickStyle=TickStyle.None,Dock=DockStyle.Fill};
+    readonly TrackBar cross=new(){Minimum=0,Maximum=1000,Value=500,TickStyle=TickStyle.None,AutoSize=false,Dock=DockStyle.Fill};
+    readonly TrackBar master=new(){Minimum=0,Maximum=100,Value=100,TickStyle=TickStyle.None,AutoSize=false,Dock=DockStyle.Fill};
     readonly Label mixLabel=new(){Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleCenter};
     readonly System.Windows.Forms.Timer refresh=new(){Interval=150};
     readonly SemaphoreSlim commands=new(1,1);
@@ -84,7 +84,7 @@ public sealed class DjForm : Form
         root.Controls.Add(top,0,0);root.Controls.Add(decks,0,1);root.Controls.Add(mixer,0,2);root.Controls.Add(status,0,3);Controls.Add(root);
         status.Text="Otvaranje dve YouTube kartice…";
         refresh.Tick+=(_,_)=>RefreshState();
-        Shown+=async(_,_)=>{await Engine.Initialize();ready=Engine.Host?.Pages.Length==2;refresh.Start();if(Program.DjTest)await DjSelfTest.Run(this);};
+        Shown+=async(_,_)=>{await Engine.Initialize();ready=Engine.Host?.Pages.Length==2;if(!ready)LastAction="Pokretanje nije uspelo: "+Engine.LastFailure;Activate();BringToFront();refresh.Start();if(Program.DjTest)await DjSelfTest.Run(this);};
         FormClosing+=async(_,e)=>{if(closing)return;e.Cancel=true;closing=true;refresh.Stop();await Engine.Shutdown();Close();};
     }
     static void Style(Button b,string text){b.Text=text;b.Dock=DockStyle.Fill;b.FlatStyle=FlatStyle.Flat;b.FlatAppearance.BorderColor=Color.FromArgb(63,75,95);b.BackColor=Color.FromArgb(36,44,59);b.ForeColor=Ink;b.Margin=new Padding(3);b.UseVisualStyleBackColor=false;}
@@ -99,7 +99,7 @@ public sealed class DjForm : Form
         foreach(var c in controls){p.ColumnStyles.Add(new(SizeType.Percent,100f/controls.Length));c.Dock=DockStyle.Fill;p.Controls.Add(c);}return p;
     }
     static Label Label(string text)=>new(){Text=text,Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft};
-    static void Slider(TrackBar b,int min,int max,int value){b.Minimum=min;b.Maximum=max;b.Value=value;b.TickStyle=TickStyle.None;b.Dock=DockStyle.Fill;b.Margin=Padding.Empty;}
+    static void Slider(TrackBar b,int min,int max,int value){b.AutoSize=false;b.Minimum=min;b.Maximum=max;b.Value=value;b.TickStyle=TickStyle.None;b.Dock=DockStyle.Fill;b.Margin=Padding.Empty;}
     Control BuildDeck(int i)
     {
         var u=DeckUi[i];var accent=i==0?Color.FromArgb(67,207,221):Color.FromArgb(255,164,88);
@@ -141,7 +141,7 @@ public sealed class DjForm : Form
     }
     void SaveCues(){var tmp=cueFile+".tmp";File.WriteAllText(tmp,JsonSerializer.Serialize(cues));File.Move(tmp,cueFile,true);}
     static string N(double value)=>value.ToString("0.#####",CultureInfo.InvariantCulture);
-    void RequireContent(int i){if(!Engine.Decks[i].State.Usable)throw new InvalidOperationException("Sačekaj da se otvori snimak i završi reklama.");}
+    void RequireContent(int i){var s=Engine.Decks[i].State;if(!s.HasVideo||s.Id.Length==0||s.Pending||s.Ad||s.Error.Length>0||s.BlockReason.Length>0||s.Duration<=2)throw new InvalidOperationException("Sačekaj da se otvori snimak i završi reklama.");}
     async Task Manual(){if(Engine.Auto){await Engine.StopAutomation();LastAction="Ručna kontrola — Auto DJ je zaustavljen.";}}
     public async Task Search(int i){Engine.Decks[i].Search.Text=DeckUi[i].Search.Text;await Engine.NavigateInput(i);}
     public void ShowAuto(){if(!Engine.Visible)Engine.Show(this);Engine.BringToFront();}

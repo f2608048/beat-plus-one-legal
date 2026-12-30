@@ -198,7 +198,7 @@ public sealed class MainForm : Form
         catch(Exception e)
         {
             File.WriteAllText(Path.Combine(Program.TestPath,"startup-error.txt"),e.ToString());
-            status.Text="Pokretanje nije uspelo: "+e.Message;
+            LastFailure=e.Message;status.Text="Pokretanje nije uspelo: "+e.Message;
             if(Program.TestMode)Environment.Exit(1);
         }
     }
