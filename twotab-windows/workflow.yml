@@ -1,0 +1,96 @@
+name: TwoTabDJ preparation and musical analysis verification
+on:
+  push:
+    branches: [twotab-dj-windows-build]
+    paths: ['.github/workflows/twotab-windows.yml', 'twotab-windows/**']
+permissions:
+  contents: write
+jobs:
+  build-test:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify streaming DSP with calibration signals
+        run: node twotab-windows/analysis.test.cjs
+      - name: Prepare audio service
+        shell: pwsh
+        run: Start-Service Audiosrv
+      - name: Build standalone Chrome controller
+        working-directory: twotab-windows
+        shell: pwsh
+        run: |
+          dotnet publish TwoTabDJ.csproj -c Release -o ../publish
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify native DJ console, cues, loops, tempo, EQ and shared Auto window
+        id: dj
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory evidence/dj -Force
+          $out = Join-Path $PWD 'evidence/dj'
+          $p = Start-Process publish/TwoTabDJ.exe -ArgumentList @('--self-test-dj-local', $out) -PassThru
+          if (-not $p.WaitForExit(300000)) { $p.Kill(); throw 'DJ console test timeout' }
+          Get-Content evidence/dj/dj-result.json -ErrorAction SilentlyContinue
+          Get-Content evidence/dj/startup-error.txt -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw 'DJ console test failed' }
+      - name: Verify live automatic strategy selection and actual EQ filter echo tails
+        id: mix
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory evidence/mix -Force
+          $out = Join-Path $PWD 'evidence/mix'
+          $p = Start-Process publish/TwoTabDJ.exe -ArgumentList @('--self-test-mix-local', $out) -PassThru
+          if (-not $p.WaitForExit(300000)) { $p.Kill(); throw 'Automatic strategy test timeout' }
+          Get-Content evidence/mix/mix-result.json -ErrorAction SilentlyContinue
+          Get-Content evidence/mix/startup-error.txt -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw 'Automatic strategy test failed' }
+      - name: Verify preparation, ads, silent tempo analysis and repeated automatic transitions
+        id: local
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory evidence/local -Force
+          $out = Join-Path $PWD 'evidence/local'
+          $p = Start-Process publish/TwoTabDJ.exe -ArgumentList @('--self-test-interactive-local', $out) -PassThru
+          if (-not $p.WaitForExit(420000)) { $p.Kill(); throw 'Local controller test timeout' }
+          Get-Content evidence/local/result.json -ErrorAction SilentlyContinue
+          Get-Content evidence/local/interactive-result.json -ErrorAction SilentlyContinue
+          Get-Content evidence/local/startup-error.txt -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw 'Local Chrome controller test failed' }
+      - name: Save verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TwoTabDJ-Chrome-verification
+          path: |
+            evidence/*.json
+            evidence/*.txt
+            evidence/*.png
+            evidence/local/*.json
+            evidence/local/*.txt
+            evidence/local/*.png
+            evidence/dj/*.json
+            evidence/dj/*.txt
+            evidence/dj/*.png
+            evidence/mix/*.json
+            evidence/mix/*.txt
+          retention-days: 3
+      - name: Save Windows candidate
+        if: always() && steps.local.outcome == 'success' && steps.dj.outcome == 'success' && steps.mix.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: TwoTabDJ-0.7.0-preview
+          path: publish/TwoTabDJ.exe
+          retention-days: 7
+      - name: Publish explicitly labelled preview download
+        if: always() && steps.local.outcome == 'success' && steps.dj.outcome == 'success' && steps.mix.outcome == 'success'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Copy-Item publish/TwoTabDJ.exe publish/TwoTabDJ-0.7.0.exe
+          $hash = (Get-FileHash publish/TwoTabDJ.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "SHA256: $hash" | Add-Content twotab-windows/TEST_BUILD_NOTES.md
+          gh release create twotab-dj-0.7.0 publish/TwoTabDJ-0.7.0.exe --target $env:GITHUB_SHA --prerelease --title "TwoTabDJ Studio 0.7.0 — Musical timing and performance controls" --notes-file twotab-windows/TEST_BUILD_NOTES.md
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

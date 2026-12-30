@@ -5,7 +5,7 @@ namespace TwoTabDJ;
 public sealed class CueBank
 {
     public double Cue {get;set;}
-    public double?[] Hot {get;set;} = new double?[4];
+    public double?[] Hot {get;set;} = new double?[8];
     public double In {get;set;}
     public double Out {get;set;}
 }
@@ -58,9 +58,14 @@ public sealed class DjForm : Form
     bool updating,closing,ready;
     static readonly Color Surface=Color.FromArgb(27,33,45),Ink=Color.FromArgb(228,234,244);
     public string LastAction {get;private set;}="";
+    public bool[] Quantize {get;}=[false,false];
+    public double[] Echo {get;}=[0,0];
+    public double[] Reverb {get;}=[0,0];
+    PerformanceForm? performance;
+    public void ShowPerformance(){if(performance==null||performance.IsDisposed)performance=new PerformanceForm(this);performance.Show(this);performance.BringToFront();}
     public DjForm()
     {
-        Text="TwoTabDJ Studio — 0.6.1";BackColor=Color.FromArgb(16,20,28);ForeColor=Ink;Font=new Font("Segoe UI",9);
+        Text="TwoTabDJ Studio — 0.7.0";BackColor=Color.FromArgb(16,20,28);ForeColor=Ink;Font=new Font("Segoe UI",9);
         AutoScaleMode=AutoScaleMode.Dpi;MinimumSize=new Size(980,690);
         Size=new Size(Math.Min(1180,Screen.PrimaryScreen!.WorkingArea.Width),Math.Min(800,Screen.PrimaryScreen.WorkingArea.Height));
         StartPosition=FormStartPosition.CenterScreen;
@@ -68,11 +73,12 @@ public sealed class DjForm : Form
         try{cues=JsonSerializer.Deserialize<Dictionary<string,CueBank>>(File.ReadAllText(cueFile))??new();}catch{cues=new();}
         var root=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=4,Padding=new Padding(14)};
         root.RowStyles.Add(new(SizeType.Absolute,55));root.RowStyles.Add(new(SizeType.Percent,100));root.RowStyles.Add(new(SizeType.Absolute,88));root.RowStyles.Add(new(SizeType.Absolute,30));
-        var top=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=4};top.ColumnStyles.Add(new(SizeType.Percent,100));foreach(int w in new[]{135,150,110})top.ColumnStyles.Add(new(SizeType.Absolute,w));
+        var top=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=5};top.ColumnStyles.Add(new(SizeType.Percent,100));foreach(int w in new[]{125,120,140,95})top.ColumnStyles.Add(new(SizeType.Absolute,w));
         top.Controls.Add(new Label{Text="TwoTabDJ  /  STUDIO",Font=new Font("Segoe UI",20,FontStyle.Bold),Dock=DockStyle.Fill},0,0);
         Style(AutoButton,"AUTO DJ ↗");AutoButton.Enabled=false;AutoButton.Click+=(_,_)=>ShowAuto();top.Controls.Add(AutoButton,1,0);
-        top.Controls.Add(Button("YouTube prijava",async()=>await Engine.Login()),2,0);
-        top.Controls.Add(Button("Uputstvo",()=>{MessageBox.Show("1. Otvori pesme u karticama A i B.\n2. Ručno koristi PLAY, CUE, tempo, petlje i mikser.\n3. Za automatiku otvori AUTO DJ, ostavi jednu pesmu da svira, drugu pauziraj i stisni POČNI.\n\nHOT CUE: prvi klik pamti poziciju, sledeći je pušta. Desni klik nudi izmenu/brisanje. CUE vraća i pauzira.\n\nRučna komanda prekida automatiku. Zatvaranje AUTO DJ prozora je samo sakriva.\n\nTalasi prikazuju poslednji analizirani deo. BPM/tonalitet su procene. YouTube petlje i Sync zavise od baferovanja. Ovaj program ne snima niti preuzima pesme.","TwoTabDJ — uputstvo");return Task.CompletedTask;}),3,0);
+        top.Controls.Add(Button("PERFORMANS",()=>{ShowPerformance();return Task.CompletedTask;}),2,0);
+        top.Controls.Add(Button("YouTube prijava",async()=>await Engine.Login()),3,0);
+        top.Controls.Add(Button("Uputstvo",()=>{MessageBox.Show("1. Otvori pesme u karticama A i B.\n2. Ručno koristi PLAY, CUE, tempo, petlje i mikser.\n3. Za automatiku otvori AUTO DJ, ostavi jednu pesmu da svira, drugu pauziraj i stisni POČNI.\n\nHOT CUE: prvi klik pamti poziciju, sledeći je pušta. Desni klik nudi izmenu/brisanje. CUE vraća i pauzira.\n\nRučna komanda prekida automatiku. Zatvaranje AUTO DJ prozora je samo sakriva.\n\nPERFORMANS otvara 8 hot cue tačaka, skokove po ritmu, kvantizaciju, echo/reverb i pregled plana. Auto nema ograničenje 2:30.\n\nTalasi prikazuju poslednji analizirani deo. BPM/tonalitet su procene. YouTube petlje i Sync zavise od baferovanja. Ovaj program ne snima niti preuzima pesme.","TwoTabDJ — uputstvo");return Task.CompletedTask;}),4,0);
         var decks=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1};decks.ColumnStyles.Add(new(SizeType.Percent,50));decks.ColumnStyles.Add(new(SizeType.Percent,50));
         for(int i=0;i<2;i++)decks.Controls.Add(BuildDeck(i),i,0);
         var mixer=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=3,RowCount=2,BackColor=Surface,Padding=new Padding(8)};
@@ -140,7 +146,7 @@ public sealed class DjForm : Form
     public CueBank Bank(int i)
     {
         string key=Engine.Decks[i].State.Id;
-        if(!cues.TryGetValue(key,out var bank)){bank=new();cues[key]=bank;}return bank;
+        if(!cues.TryGetValue(key,out var bank)){bank=new();cues[key]=bank;}if(bank.Hot.Length<8){var hot=bank.Hot;Array.Resize(ref hot,8);bank.Hot=hot;}return bank;
     }
     void SaveCues(){var tmp=cueFile+".tmp";File.WriteAllText(tmp,JsonSerializer.Serialize(cues));File.Move(tmp,cueFile,true);}
     static string N(double value)=>value.ToString("0.#####",CultureInfo.InvariantCulture);
@@ -150,30 +156,48 @@ public sealed class DjForm : Form
     public void ShowAuto(){if(!Engine.Visible)Engine.Show(this);Engine.BringToFront();}
     public async Task TogglePlay(int i){await Manual();var s=Engine.Decks[i].State;if(!s.HasVideo)return;await Engine.Command(i,s.Paused?"play()":"pause()");}
     public async Task Seek(int i,double at){RequireContent(i);await Manual();await Engine.Command(i,"seek("+N(Math.Clamp(at,0,Engine.Decks[i].State.Duration-.1))+")");}
-    public Task SetCue(int i){RequireContent(i);Bank(i).Cue=Engine.Decks[i].State.Time;SaveCues();LastAction="CUE zapamćen.";return Task.CompletedTask;}
+    public Task SetCue(int i){RequireContent(i);Bank(i).Cue=CuePosition(i);SaveCues();LastAction="CUE zapamćen.";return Task.CompletedTask;}
     public async Task RecallCue(int i){RequireContent(i);await Manual();await Engine.Command(i,"loop(0,0,false)");await Engine.Command(i,"pause()");await Seek(i,Bank(i).Cue);}
     public async Task HotCue(int i,int slot,bool replace=false)
     {
-        RequireContent(i);var bank=Bank(i);if(replace||bank.Hot[slot]==null){bank.Hot[slot]=Engine.Decks[i].State.Time;SaveCues();LastAction="HOT "+(slot+1)+" zapamćen.";return;}
+        RequireContent(i);var bank=Bank(i);if(replace||bank.Hot[slot]==null){bank.Hot[slot]=CuePosition(i);SaveCues();LastAction="HOT "+(slot+1)+" zapamćen.";return;}
         await Manual();await Engine.Command(i,"loop(0,0,false)");await Seek(i,bank.Hot[slot]!.Value);await Engine.Command(i,"play()");
     }
-    public Task SetLoopIn(int i){RequireContent(i);Bank(i).In=Engine.Decks[i].State.Time;SaveCues();return Task.CompletedTask;}
-    public async Task SetLoopOut(int i){RequireContent(i);Bank(i).Out=Engine.Decks[i].State.Time;SaveCues();await SetLoop(i,true);}
+    public Task SetLoopIn(int i){RequireContent(i);Bank(i).In=CuePosition(i);SaveCues();return Task.CompletedTask;}
+    public async Task SetLoopOut(int i){RequireContent(i);Bank(i).Out=CuePosition(i);SaveCues();await SetLoop(i,true);}
     public async Task SetLoop(int i,bool enabled)
     {
         RequireContent(i);var b=Bank(i);if(enabled&&(b.Out-b.In<.2||b.Out>Engine.Decks[i].State.Duration))throw new InvalidOperationException("OUT mora da bude najmanje 0,2 s posle IN i unutar snimka.");
         await Manual();await Engine.Command(i,$"loop({N(b.In)},{N(b.Out)},{(enabled?"true":"false")})");
     }
     public Task ToggleLoop(int i)=>SetLoop(i,!Engine.Decks[i].State.LoopEnabled);
-    public async Task BeatLoop(int i,int beats){RequireContent(i);var s=Engine.Decks[i].State;if(s.BpmConfidence<.4||s.Bpm<=0)throw new InvalidOperationException("Za petlju u taktovima prvo pusti deo snimka da se izmeri BPM. IN/OUT radi odmah.");var b=Bank(i);b.In=s.Time;b.Out=b.In+beats*60/s.Bpm;SaveCues();await SetLoop(i,true);}
+    public async Task BeatLoop(int i,int beats){RequireContent(i);var s=Engine.Decks[i].State;if(s.BpmConfidence<.4||s.Bpm<=0)throw new InvalidOperationException("Za petlju u taktovima prvo pusti deo snimka da se izmeri BPM. IN/OUT radi odmah.");var b=Bank(i);b.In=Quantize[i]?TransitionTiming.Snap(s,s.Time):s.Time;b.Out=b.In+beats*60/s.Bpm;SaveCues();await SetLoop(i,true);}
     public async Task ResizeLoop(int i,double scale){var b=Bank(i);b.Out=b.In+(b.Out-b.In)*scale;SaveCues();await SetLoop(i,true);}
+    double CuePosition(int i)=>Quantize[i]?TransitionTiming.Snap(Engine.Decks[i].State,Engine.Decks[i].State.Time):Engine.Decks[i].State.Time;
+    public async Task BeatJump(int i,int beats)
+    {
+        RequireContent(i);var s=Engine.Decks[i].State;
+        if(s.Bpm<=0||s.BpmConfidence<.4||s.TempoStability<.65)throw new InvalidOperationException("Skok po ritmu čeka izmeren stabilan tempo.");
+        double at=s.Time+beats*60/s.Bpm;if(Quantize[i])at=TransitionTiming.Snap(s,at);
+        await Manual();await Engine.Command(i,"loop(0,0,false)");await Seek(i,at);LastAction=$"Skok {beats:+0;-0} otkucaja.";
+    }
+    public Task ClearHotCue(int i,int slot){Bank(i).Hot[slot]=null;SaveCues();return Task.CompletedTask;}
+    public async Task PerformanceFx(int i,double echo,double reverb)
+    {
+        RequireContent(i);await Manual();Echo[i]=Math.Clamp(echo,0,.5);Reverb[i]=Math.Clamp(reverb,0,.4);await SendFx(i);
+    }
+    async Task SendFx(int i)
+    {
+        var u=DeckUi[i];var s=Engine.Decks[i].State;double beat=s.Bpm>0?60/(s.Bpm*s.Rate):.5;
+        await Engine.Command(i,$"mixFx({u.Low.Value},{u.Mid.Value},{u.High.Value},{N(u.Filter.Value/100d)},{N(Echo[i])},{N(Reverb[i])},{N(beat)},1,true)");
+    }
     public async Task SetKeyLock(int i){RequireContent(i);await Manual();await Engine.Command(i,$"pitchLock({(DeckUi[i].KeyLock.Checked?"true":"false")})");}
     public async Task SetTempo(int i,double rate){RequireContent(i);await Manual();await Engine.Command(i,$"manualRate({N(Math.Clamp(rate,.5,2))},{(DeckUi[i].KeyLock.Checked?"true":"false")})");}
     public async Task Sync(int i){RequireContent(i);RequireContent(1-i);var s=Engine.Decks[i].State;var other=Engine.Decks[1-i].State;if(s.Bpm<=0||other.Bpm<=0||s.BpmConfidence<.4||other.BpmConfidence<.4)throw new InvalidOperationException("SYNC čeka izmeren BPM obe kartice. Pusti deo oba snimka.");double rate=other.Bpm*other.Rate/s.Bpm;if(rate<.5||rate>2)throw new InvalidOperationException("Razlika tempa je van opsega 50–200%.");await SetTempo(i,rate);LastAction="Tempo usklađen sa drugom karticom.";}
     public async Task SetCrossfader(int value){cross.Value=Math.Clamp(value,0,1000);await ApplyMix();}
     public async Task ApplyMix(){await Manual();double x=cross.Value/1000d,m=master.Value/100d;await Engine.SetGain(0,m*DeckUi[0].Volume.Value/100d*Math.Cos(x*Math.PI/2));await Engine.SetGain(1,m*DeckUi[1].Volume.Value/100d*Math.Sin(x*Math.PI/2));LastAction="Ručni mikser.";}
-    public async Task ApplyFx(int i){RequireContent(i);await Manual();var u=DeckUi[i];await Engine.Command(i,$"fx({u.Low.Value},{u.Mid.Value},{u.High.Value},{N(u.Filter.Value/100d)},true)");}
-    public async Task ResetFx(int i){var u=DeckUi[i];u.Low.Value=u.Mid.Value=u.High.Value=u.Filter.Value=0;await Manual();await Engine.Command(i,"fx(0,0,0,0,false)");}
+    public async Task ApplyFx(int i){RequireContent(i);await Manual();await SendFx(i);}
+    public async Task ResetFx(int i){var u=DeckUi[i];u.Low.Value=u.Mid.Value=u.High.Value=u.Filter.Value=0;Echo[i]=Reverb[i]=0;await Manual();await Engine.Command(i,"fx(0,0,0,0,false)");}
     static string Time(double t)=>TimeSpan.FromSeconds(Math.Max(0,t)).ToString(@"mm\:ss");
     public void RefreshState()
     {
@@ -181,7 +205,7 @@ public sealed class DjForm : Form
         for(int i=0;i<2;i++)
         {
             var u=DeckUi[i];var s=Engine.Decks[i].State;
-            if(u.Id!=s.Id){u.Id=s.Id;u.Low.Value=u.Mid.Value=u.High.Value=u.Filter.Value=0;}
+            if(u.Id!=s.Id){u.Id=s.Id;u.Low.Value=u.Mid.Value=u.High.Value=u.Filter.Value=0;Echo[i]=Reverb[i]=0;}
             u.Title.Text=(i==0?"A":"B")+"  /  "+(s.Title.Length>0?s.Title.Replace("[A] ","").Replace("[B] ",""):"Otvori YouTube snimak");
             u.Info.Text=s.Ad?"REKLAMA — pripremi snimak posle reklame":$"{(s.BpmConfidence>=.4?$"≈ {s.Bpm:0.0} BPM":"BPM: čeka zvuk")}    ·    {(s.KeyConfidence>=.15?s.Key:"Tonalitet: —")}    ·    {(s.Paused?"PAUZA":"SVIRA")}";
             u.Clock.Text=$"{Time(s.Time)}  /  {Time(s.Duration)}    ·    Preostalo {Time(s.Duration-s.Time)}    ·    poslednjih 6 s zvuka";
@@ -194,7 +218,7 @@ public sealed class DjForm : Form
         bool canArm=Engine.CanArm(out var armReason);AutoButton.Enabled=Engine.Auto||canArm;
         AutoButton.Text=Engine.Auto?"AUTO DJ • ON ↗":"AUTO DJ ↗";
         mixLabel.Text=$"A  ◀    CROSSFADE    ▶  B       Izlaz A {Engine.Decks[0].State.Volume:P0}  /  B {Engine.Decks[1].State.Volume:P0}";
-        status.Text=Engine.Auto?"AUTO DJ · "+(Engine.Plan?.Name??Engine.Stage)+" · najkasnije na 2:30 snimka · ručna komanda preuzima kontrolu":("AUTO DJ: "+armReason+(LastAction.Length>0?" · "+LastAction:""));
+        status.Text=Engine.Auto?"AUTO DJ · "+(Engine.Plan?.Name??Engine.Stage)+" · bez vremenskog limita · ručna komanda preuzima kontrolu":("AUTO DJ: "+armReason+(LastAction.Length>0?" · "+LastAction:""));
         updating=false;
     }
 }

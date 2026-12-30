@@ -1,12 +1,12 @@
-# TwoTabDJ Studio 0.6.1 — manual DJ console + Auto DJ
+# TwoTabDJ Studio 0.7.0 — manual DJ console + Auto DJ
 
 The normal executable opens a native Windows manual DJ console. Its AUTO DJ button opens the existing automation panel as a second window using the same two Chrome/Edge tabs and browser profile. Closing that panel hides it; closing the main console closes the app-owned browser. The actual YouTube pages remain in normal Chrome/Edge, not embedded webviews. No extension or Developer Mode is required. A compatible installed Chrome or Edge is required.
 
-Manual controls: play/pause, seek, saved CUE and four hot cues per video ID, IN/OUT loops, four/eight beat loops, halve/double loop length, tempo 50–200% with pitch lock, tempo SYNC to the other deck, channel/master gain, equal-power crossfader, three-band EQ and high/low-pass filter. First HOT click saves; subsequent clicks jump/play. Right-click edits/deletes. Cue metadata persists in LocalAppData; no media is stored. SYNC matches measured effective tempo, not guaranteed beat phase or downbeat. Loop boundaries use browser seeking and may have buffering gaps. No scratching, stems, remix export or isolated headphone output is claimed.
+Manual controls: play/pause, seek, saved CUE and eight hot cues per video ID (four on the main console and all eight in Performans), IN/OUT loops, four/eight/sixteen/thirty-two beat loops, halve/double loop length, tempo 50–200% with pitch lock, tempo SYNC to the other deck, channel/master gain, equal-power crossfader, three-band EQ and high/low-pass filter. First HOT click saves; subsequent clicks jump/play. Right-click edits/deletes. Cue metadata persists in LocalAppData; no media is stored. SYNC matches measured effective tempo, not guaranteed beat phase or downbeat. Loop boundaries use browser seeking and may have buffering gaps. No scratching, stems, remix export or isolated headphone output is claimed.
 
 Waveforms are real recent RMS samples, not a fabricated whole-song overview. Default output is the current Windows audio device. Explicit EQ enables a filtered captureStream output and mutes original playback to avoid duplication; bypass restores original output. It only activates after a live capture has produced nonzero samples. Read-only analysis before EQ never reroutes playback.
 
-A manual playback/mix command disarms automation before applying the manual action. Opening AUTO DJ does not arm it. The existing POČNI validation and 2:30 ceiling apply. The normal executable opens in preparation mode. It neither starts a test nor changes play/pause, gain, mute or playback rate before the user presses POČNI. Both videos and advertisements can play freely. Start is accepted only when exactly one usable non-ad video plays with sound and the other is paused on actual content. ZAUSTAVI releases control and keeps the active song playing.
+A manual playback/mix command disarms automation before applying the manual action. Opening AUTO DJ does not arm it. Explicit POČNI validation applies. There is no fixed elapsed-time or 2:30 ceiling. The normal executable opens in preparation mode. It neither starts a test nor changes play/pause, gain, mute or playback rate before the user presses POČNI. Both videos and advertisements can play freely. Start is accepted only when exactly one usable non-ad video plays with sound and the other is paused on actual content. ZAUSTAVI releases control and keeps the active song playing.
 
 Once armed, selecting a replacement in the inactive tab does not require another Start. Playing or paused advertisements are never marked ready. A new paused content video is silently sampled for up to 14 seconds, then paused and restored to the user's cue. Existing preview measurements can avoid re-sampling. No music file is downloaded or recorded. During passive analysis, captureStream is a read-only copy; the original playback path is not rerouted. Manual EQ is explicitly opt-in. A ScriptProcessor consumes the copy and emits only silence.
 
@@ -18,7 +18,7 @@ Advertisements present during preparation are ignored. An incoming advertisement
 
 The app uses installed normal Chrome or Edge in its own persistent profile. Login temporarily closes the loopback control connection and opens the same profile in normal Chrome. Returning from login returns to preparation mode. No credentials, cookies or browser profile are copied or uploaded.
 
-The former diagnostic is now an explicitly clicked Test prelaza button. It is never run at startup. It replaces the two managed tabs with spoken test content; normal use requires no test button or further mixer interaction after Start.
+The explicitly clicked Test signala button runs a separate local calibration process/profile. It does not replace the user's prepared tabs or claim to prove real YouTube reliability. It is never run automatically at startup. Normal use needs no test button after Start.
 
 Build: dotnet publish TwoTabDJ.csproj -c Release -o ../publish
 Unit signal checks: node analysis.test.cjs
@@ -26,13 +26,13 @@ Native/browser test: TwoTabDJ.exe --self-test-interactive-local <directory>
 
 Windows CI uses synthetic non-musical pulses/noise and simulated ad state. This proves the controller workflow and local audio measurements, not real YouTube advertisement behavior or a real account sign-in. Previous anonymous YouTube tests hit the sign-in-to-confirm-not-a-bot gate. The user's requested preview release is not represented as a fully end-to-end YouTube-certified product.
 
-## 2:30 ceiling
-If no earlier musical/ending transition has started, automation initiates one at video position 150 seconds. This is the YouTube media clock, not time since Start or since preparing the next tab. Existing ad/content readiness guards remain active. A new analysis probe cannot delay the deadline: it is not started within 22 seconds of the ceiling and an in-progress probe restores the cue before it. If the next video is unavailable or showing an ad, the current one continues and the transition is initiated once valid paused content is ready. The fade itself still takes its calculated duration.
+## Musical timing without a deadline
+The former 150-second limit is removed at the user's request. A fresh measured sustained energy reduction can trigger a transition after the opening. Otherwise the controller waits for the ending, reserving room for startup and the complete fade at the actual playback rate. A confidently measured recurring accent may align the ending earlier. An old energy boundary cannot trigger an unrelated later switch. There is no claim of semantic chorus/verse detection. An incoming ad or unavailable content still blocks a handover.
 
 Native DJ test: TwoTabDJ.exe --self-test-dj-local <directory>
 
 
-## Adaptive transition planner (0.6.1)
+## Adaptive transition planner (0.7.0)
 The main AUTO DJ button and POČNI are disabled until there is exactly one actual audible playing video, a valid loaded paused next video with remaining duration, no advertisement/error/seeking, and an executable plan. Already armed Auto DJ can always be opened/stopped even while the next track is not ready. State is revalidated on Start. Preview readiness is read-only and does not change either player.
 
 Streaming measurements now include recent RMS, averaged bass/mid/high spectral power, spectral flatness, active-sound density, tempo stability, recurring accent periods where evidence exists, and sustained energy boundaries. No verse/chorus labels, lyrics or vocal identity are invented. Equal pulses do not imply a meter; noise and sparse transients are excluded from key labeling. Rhythm/key estimates remain estimates from sampled segments.
@@ -41,6 +41,11 @@ The planner combines measured parameters, rather than random effects. It chooses
 
 Automatic effect processing uses real Web Audio shelves, filters, delay/feedback, a generated nonmusical convolution impulse and a peak compressor. The original media output is muted only after live capture is available to prevent double playback. Effects are cleared on completion, cancellation, ads, navigation and manual takeover. If capture processing is unavailable, the controller executes direct volume fading instead of falsely claiming the effect ran.
 
-The 150-second ceiling remains. A confidently observed recurring accent can move the deadline earlier by up to eight seconds; it never postpones it. Missing musical evidence does not stall an otherwise valid switch. A sparse rhythmic tail may be looped once for up to 20 seconds while waiting for unavailable incoming content; no advertisement is looped/skipped. This is a bounded emergency bridge, not guaranteed gapless playback on network/ad failure.
+The planner now ranks executable combinations, retaining a conservative fade alternative. The Performans panel shows the leading choices and their reasons. Missing musical evidence still permits a fade at the ending. A sparse rhythmic tail may be looped once for up to 20 seconds while waiting for unavailable incoming content; no advertisement is looped/skipped. This is a bounded emergency bridge, not guaranteed gapless playback on network/ad failure.
 
 Not implemented: semantic verse/chorus/drop recognition, singing/word/lyric recognition, wordplay matching, stems/vocal isolation, scratching/backspin, professional downbeat/meter classification across all music, whole-song look-ahead, crowd response, or export/recording. The engine is an adaptive rule-based controller, not equivalent to a complete professional DJ suite or a human DJ. Real YouTube sign-in/advertisement testing remains unverified; Windows tests use local calibration audio only.
+
+## Performans controls (0.7.0)
+A modeless secondary panel shares the same two decks. Eight persistent hot cues per video (older four-slot banks migrate without losing cues), optional measured-grid cue/loop quantization, +/-4 and +/-16 beat jumps, 16/32 beat loops, independent live echo/reverb controls, and output peak meters in dBFS. Quantization leaves positions unchanged when a stable measured grid is absent; beat jump reports unavailable instead of inventing a tempo. Manual effects retain EQ/filter settings. Reset clears the whole effect chain. These are original basic implementations, not imported proprietary algorithms.
+
+The documented ten-product review and implemented/deferred mapping is in FEATURE_REVIEW.md.

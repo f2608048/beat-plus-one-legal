@@ -31,7 +31,7 @@ static class SelfTest
                 File.WriteAllText(Path.Combine(dir,"watch.html"),"<!doctype html><meta charset='utf-8'><title>TwoTabDJ calibration</title><body><h1>Local calibration pulses — not YouTube</h1><video controls preload='auto' src='test.wav'></video></body>");
                 CreateNoise(Path.Combine(dir,"noise.wav"));
                 CreateNoise(Path.Combine(dir,"limit.wav"),170);
-                File.WriteAllText(Path.Combine(dir,"limit.html"),"<!doctype html><meta charset='utf-8'><title>150 second deadline calibration</title><video controls preload='auto' src='limit.wav'></video>");
+                File.WriteAllText(Path.Combine(dir,"limit.html"),"<!doctype html><meta charset='utf-8'><title>Long steady calibration without deadline</title><video controls preload='auto' src='limit.wav'></video>");
                 File.WriteAllText(Path.Combine(dir,"noise.html"),"<!doctype html><meta charset='utf-8'><title>No-beat calibration</title><video controls preload='auto' src='noise.wav'></video>");
                 server=new TestServer(dir);url=server.Url;
             }
@@ -135,26 +135,26 @@ static class SelfTest
                 for(int i=0;i<2;i++)
                 {
                     int n=i;await f.Decks[n].Page!.Navigate(limitUrl);await f.Decks[n].Page!.Focus();
-                    await Wait(()=>f.Decks[n].State.Id=="limit"&&f.Decks[n].State.Usable,20,"Long deadline fixture loaded "+n);
+                    await Wait(()=>f.Decks[n].State.Id=="limit"&&f.Decks[n].State.Usable,20,"Long steady fixture loaded "+n);
                     await f.Command(n,"pause()");
                 }
                 await f.Command(0,"seek(145)");await f.Command(1,"seek(2)");await f.Command(0,"play()");
-                await Wait(()=>!f.Decks[0].State.Paused&&f.Decks[1].State.Paused&&!f.Decks[1].State.Seeking,10,"Deadline pair prepared");
-                Assert(await f.StartAutomation(),"Start arms the 2:30 deadline");
-                await Task.Delay(1500);
-                Assert(f.Completed==4&&f.Stage=="idle"&&f.Decks[1].State.Paused,"No forced transition before 2:30 and no new analysis near the deadline");
-                await Wait(()=>f.CueHistory.Count==5,8,"2:30 initiates automatic transition without a rhythm estimate");
-                Assert(f.Decks[0].State.Time>=150&&f.Decks[0].State.Time<151,"Deadline fires at media position 2:30 within one second");
-                await Wait(()=>f.Completed==5,8,"Deadline transition completes automatically");
-                Assert(Math.Abs(f.CueHistory[4]-2)<.15,"Deadline preserves incoming cue");
+                await Wait(()=>!f.Decks[0].State.Paused&&f.Decks[1].State.Paused&&!f.Decks[1].State.Seeking,10,"Long pair prepared");
+                Assert(await f.StartAutomation(),"Start arms musical timing without a fixed deadline");
+                await Task.Delay(6500);
+                Assert(f.Completed==4&&f.CueHistory.Count==4&&f.Decks[0].State.Time>150,"Steady content continues beyond 2:30 without a forced transition");
+                await Wait(()=>f.Stage=="idle"&&f.Decks[1].State.Paused,22,"Incoming analysis restores cue without a 2:30 cutoff");
+                await f.Command(0,"seek(167)");
+                await Wait(()=>f.Completed==5,10,"Ending transition completes automatically on a long video");
+                Assert(Math.Abs(f.CueHistory[4]-2)<.15,"Long video transition preserves incoming cue");
                 int dueActive=f.Active,adNext=1-f.Active;
                 await f.Decks[adNext].Page!.Navigate(limitUrl+"&ad-next=1");await f.Decks[adNext].Page!.Focus();
-                await Wait(()=>f.Decks[adNext].State.Usable,10,"Replacement prepared for overdue ad guard");
+                await Wait(()=>f.Decks[adNext].State.Usable,10,"Replacement prepared for ending ad guard");
                 await f.Script(adNext,"document.body.classList.add('ad-showing')");
-                await f.Command(dueActive,"seek(151)");await Task.Delay(1600);
-                Assert(f.Auto&&f.Completed==5&&f.Stage=="idle","Deadline does not mix into an advertisement or disable automation");
+                await f.Command(dueActive,"seek(167)");await Task.Delay(1600);
+                Assert(f.Auto&&f.Completed==5&&f.Stage=="idle","Ending does not mix into an advertisement or disable automation");
                 await f.Script(adNext,"document.body.classList.remove('ad-showing')");
-                await Wait(()=>f.Completed==6,12,"Overdue transition happens as soon as actual paused content becomes ready");
+                await Wait(()=>f.Completed==6,12,"Ending transition resumes when actual paused content becomes ready");
             }
             passed=true;
         }

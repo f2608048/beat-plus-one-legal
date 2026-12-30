@@ -18,6 +18,7 @@ public sealed class MediaState
     public int LoopCycles { get; set; }
     public bool FxActive { get; set; }
     public double FxRms { get; set; }
+    public double OutputPeak { get; set; }
     public bool HasVideo { get; set; }
     public bool Paused { get; set; } = true;
     public bool Ended { get; set; }
@@ -93,12 +94,11 @@ public sealed class MainForm : Form
     public int OverlapTicks;
     public readonly List<double> CueHistory = [];
     public bool Auto = false;
-    public const double AutoLimitSeconds = 150;
     public bool VerificationRunning;
     public int VerificationStep,VerificationChecks;
     public string VerificationError="";
     string verificationSummary="";
-    readonly Button verify=new(){Text="Test prelaza",Width=145,Height=38};
+    readonly Button verify=new(){Text="Test signala",Width=145,Height=38};
     readonly Button copyResult=new(){Text="Kopiraj stanje",Width=145,Height=38};
     public bool Busy;
     public string Stage = "idle";
@@ -117,6 +117,7 @@ public sealed class MainForm : Form
     double syncRate=1;
     MediaState? syncA,syncB;
     public TransitionPlan? Plan;
+    public string PlanSummary => planText;
     public readonly List<string> AppliedPlans=[];
     double incomingGain=1,outgoingGain=1;
     bool effectsReady,effectsRequested,bridgeLoop;
@@ -137,7 +138,7 @@ public sealed class MainForm : Form
     public MainForm(bool hosted=false)
     {
         Hosted=hosted;
-        Text = "TwoTabDJ — Auto DJ 0.6.1";
+        Text = "TwoTabDJ — Auto DJ 0.7.0";
         Width = 1100; Height = 410; MinimumSize = new Size(840,380);
         BackColor = Color.FromArgb(22,23,29); ForeColor = Color.White;
         Font = new Font("Segoe UI", 10);
@@ -152,7 +153,7 @@ public sealed class MainForm : Form
         login.Click+=async(_,_)=>await Login();
         verify.Click+=async(_,_)=>{if(!VerificationRunning)await RunVerification();};
         copyResult.Click+=(_,_)=>{
-            var snapshot=$"TwoTabDJ 0.6.1 | AUTO={Auto} | stanje={Stage} | aktivna={Active} | prelazi={Completed} | {Host?.Version}\r\n"+
+            var snapshot=$"TwoTabDJ 0.7.0 | AUTO={Auto} | stanje={Stage} | aktivna={Active} | prelazi={Completed} | {Host?.Version}\r\n"+
                 string.Join("\r\n",Decks.Select((d,i)=>$"{(i==0?"A":"B")}: pauza={d.State.Paused}, reklama={d.State.Ad}, vreme={d.State.Time:0.0}/{d.State.Duration:0.0}, BPM={d.State.Bpm:0.0}, analiza={d.State.SampleSeconds:0.0}s, zvuk={d.State.Volume:0.00}, spremna={Ready(i)}"))+"\r\n"+LastFailure;
             Clipboard.SetText(snapshot+(verificationSummary.Length>0?"\r\n"+verificationSummary:""));MessageBox.Show("Stanje je kopirano. Možeš ga nalepiti u razgovor.","TwoTabDJ");
         };
@@ -265,6 +266,7 @@ public sealed class MainForm : Form
     public async Task<bool> RunVerification()
     {
         if(VerificationRunning||Host==null||Host.LoginMode)return false;
+        if(!Program.TestMode)return await RunIsolatedVerification();
         VerificationRunning=true;verificationSummary="";VerificationError="";VerificationStep=1;VerificationChecks=0;
         foreach(Control c in Controls)if(c!=status)c.Enabled=false;
         bool passed=false;
@@ -283,7 +285,7 @@ public sealed class MainForm : Form
             foreach(Control c in Controls)c.Enabled=true;
             await StopCore("");
             var reason=VerificationError.Contains("AUTHENTICATION REQUIRED") ? "YouTube traži prijavu. Klikni „YouTube prijava“, prijavi se, pa „Nastavi posle prijave“." : "Provera nije prošla. Klikni „Kopiraj rezultat“ i pošalji rezultat u razgovor.";
-            verificationSummary="TwoTabDJ 0.6.1 — "+(passed?"PROVERA USPEŠNA":"PROVERA NIJE PROŠLA")+"\r\n"+
+            verificationSummary="TwoTabDJ 0.7.0 — "+(passed?"PROVERA USPEŠNA":"PROVERA NIJE PROŠLA")+"\r\n"+
                 "Provere: "+VerificationChecks+"; prelazi: "+Completed+"; pregledač: "+Host.Version+"\r\n"+
                 (passed?"Automatski prelazi u obe strane, pauzirane početne tačke i preklapanje zvuka su potvrđeni.":reason)+
                 (VerificationError.Length>0?"\r\nDetalj: "+VerificationError.Split('\n')[0]:"");
@@ -292,6 +294,25 @@ public sealed class MainForm : Form
             if(!Program.TestMode)MessageBox.Show(passed?"YouTube provera je prošla.\nOba automatska prelaza su potvrđena.\nSada možeš da biraš svoje snimke u karticama A i B.":reason,"TwoTabDJ — rezultat provere",MessageBoxButtons.OK,passed?MessageBoxIcon.Information:MessageBoxIcon.Warning);
         }
         return passed;
+    }
+    async Task<bool> RunIsolatedVerification()
+    {
+        VerificationRunning=true;verify.Enabled=false;verificationSummary="Lokalna provera testnih signala je u toku; tvoje kartice ostaju otvorene.";
+        string folder=Path.Combine(Program.Data,"Verification",DateTime.UtcNow.ToString("yyyyMMdd-HHmmss")+"-"+Guid.NewGuid().ToString("N")[..6]);
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var start=new ProcessStartInfo(Environment.ProcessPath!){UseShellExecute=false};
+            start.ArgumentList.Add("--self-test-interactive-local");start.ArgumentList.Add(folder);
+            using var process=Process.Start(start)??throw new Exception("Test nije mogao da se pokrene.");
+            await process.WaitForExitAsync();
+            verificationSummary=File.Exists(Path.Combine(folder,"rezultat.txt"))?await File.ReadAllTextAsync(Path.Combine(folder,"rezultat.txt")):"Test nije završen. Pogledaj dijagnostiku u "+folder;
+            verificationSummary+="\r\nOpseg: lokalni kalibracioni signali; ovo nije potvrda rada YouTube muzike/reklama.";
+            MessageBox.Show(verificationSummary,"TwoTabDJ — lokalna provera",MessageBoxButtons.OK,process.ExitCode==0?MessageBoxIcon.Information:MessageBoxIcon.Warning);
+            return process.ExitCode==0;
+        }
+        catch(Exception e){verificationSummary=e.Message;MessageBox.Show(e.Message,"Provera nije završena");return false;}
+        finally{VerificationRunning=false;verify.Enabled=true;DrawStatus();}
     }
     public async Task SuspendControl()
     {
@@ -393,12 +414,12 @@ public sealed class MainForm : Form
                     if(Math.Abs(a.State.Volume-a.Gain)>.01)await SetGain(Active,a.Gain);
                     if(Ready(1-Active))
                     {
-                        bool limitDue=a.State.Time>=TransitionPlanner.DeadlinePoint(a.State,AutoLimitSeconds)||bridgeLoop;
+                        bool urgent=a.State.Ended||bridgeLoop||a.State.Duration-a.State.Time<=22*a.State.Rate;
                         if(b.AnalysedKey!=b.Key||Math.Abs(b.AnalysedCue-b.State.Time)>.2)
                         {
-                            if(limitDue)CacheProfile(1-Active,b.State.Time);
+                            if(urgent)CacheProfile(1-Active,b.State.Time);
                             else if(b.State.SampleSeconds>=12&&b.State.Analysis)CacheProfile(1-Active,b.State.Time);
-                            else if(a.State.Duration-a.State.Time>22&&AutoLimitSeconds-a.State.Time>22){await BeginProbe();}
+                            else if(a.State.Duration-a.State.Time>22*a.State.Rate){await BeginProbe();}
                             else CacheProfile(1-Active,b.State.Time);
                         }
                         if(Stage=="idle")
@@ -406,17 +427,15 @@ public sealed class MainForm : Form
                             if(armedAt==0){armedAt=Now;}
                             Plan=TransitionPlanner.Choose(a.State,ProfileAtCue(b));
                             var duration=Plan.Seconds;
-                            var beat=a.State.Bpm>0?60/a.State.Bpm:1;
-                            bool ending=a.State.Duration-a.State.Time<=duration+Math.Max(1.5,beat*2);
-                            bool musical=a.State.BpmConfidence>=.4&&a.State.LowEnergy&&(Now-armedAt)/1000d>=beat*4;
-                            planText=$"{Plan.Name} · {duration:0.0} s · najkasnije 2:30 · {Plan.Reason}";
-                            if(Plan.Valid&&(ending||musical||limitDue))await StartTransition();
+                            var timing=TransitionTiming.Decide(a.State,Plan,(Now-armedAt)/1000d,bridgeLoop);
+                            planText=$"{Plan.Name} · {duration:0.0} s · {timing.Reason}";
+                            if(timing.Start)await StartTransition();
                         }
                     }
                     else
                     {
                         await MaintainBridge();
-                        armedAt=0;planText=a.State.Time>=AutoLimitSeconds?"Dostignuto 2:30 — čekam spreman sledeći snimak bez reklame.":"Sledeću karticu pripremi i pauziraj kada reklama završi.";
+                        armedAt=0;if(!bridgeLoop)planText="Sledeću karticu pripremi i pauziraj kada reklama završi.";
                         if(!b.State.Paused&&b.State.Controlled)await Command(1-Active,"release()");
                     }
                 }
@@ -460,14 +479,14 @@ public sealed class MainForm : Form
         if(!b.State.Usable)return;
         if(b.State.Paused&&!b.State.Ended&&Now-phaseAt>1500){Stage="idle";await Command(incoming,"release()");return;}
         bool enough=b.State.SampleSeconds-probeSamples>=Math.Min(14,Math.Max(1,b.State.Duration-cue-.5));
-        bool urgent=Decks[Active].State.Duration-Decks[Active].State.Time<7||AutoLimitSeconds-Decks[Active].State.Time<7;
+        bool urgent=Decks[Active].State.Duration-Decks[Active].State.Time<7*Decks[Active].State.Rate;
         bool noCapture=Now-phaseAt>18000&&b.State.SampleSeconds-probeSamples<1;
         if(enough||urgent||noCapture||b.State.Ended)
         {
             CacheProfile(incoming,cue);await Command(incoming,"pause()");await Command(incoming,$"seek({Number(cue)})");Stage="restoring";
         }
     }
-    static MediaState ProfileAtCue(Deck deck)
+    public static MediaState ProfileAtCue(Deck deck)
     {
         if(deck.Profile==null)return deck.State;
         var p=JsonSerializer.Deserialize<MediaState>(JsonSerializer.Serialize(deck.Profile))!;
@@ -499,14 +518,14 @@ public sealed class MainForm : Form
         if(!Plan.Valid){Stage="idle";LastFailure=Plan.Reason;return;}
         if(bridgeLoop){await Command(Active,"loop(0,0,false)");bridgeLoop=false;}
         outgoingGain=a.Volume;incomingGain=Math.Clamp(outputGain*Plan.GainTrim,0,1);
-        fadeSeconds=Math.Min(Plan.Seconds,Math.Max(.18,a.Duration-a.Time-.4));
+        fadeSeconds=Math.Min(Plan.Seconds,Math.Max(.18,(a.Duration-a.Time)/Math.Max(.5,a.Rate)-.4));
         effectsReady=false;effectsRequested=false;double rate=Plan.Rate,delay=0;
         syncA=a;syncB=b;syncRate=rate;syncCorrections=0;PhaseErrorMs=0;previousPhaseError=previousNudge=0;
         if(Plan.Sync)
         {
             double p=60/a.Bpm;delay=Mod(a.BeatOrigin-a.Time,p)/a.Rate-Mod(b.BeatOrigin-cue,60/b.Bpm)/rate;
             while(delay<.15)delay+=p/a.Rate;
-            delay=Math.Min(delay,Math.Max(0,a.Duration-a.Time-fadeSeconds-.3));
+            delay=Math.Min(delay,Math.Max(0,(a.Duration-a.Time)/Math.Max(.5,a.Rate)-fadeSeconds-.3));
         }
         CueHistory.Add(cue);await SetGain(incoming,0);await Command(incoming,$"rate({Number(rate)})");await Command(incoming,$"playAfter({Number(delay*1000)})");
     }
@@ -589,7 +608,7 @@ public sealed class MainForm : Form
             d.Label.Text=$"{(i==0?"A":"B")} · {label} · {d.State.Title}\n{bpm} · {key}";
             d.Label.BackColor=Auto&&i==Active?Color.FromArgb(16,100,70):Color.FromArgb(37,40,49);
         }
-        if(VerificationRunning){status.Text=$"TEST PRELAZA — korak {VerificationStep}. Sačekaj rezultat.";return;}
+        if(VerificationRunning){status.Text=$"TEST SIGNALA — korak {VerificationStep}. Sačekaj rezultat.";return;}
         if(!Auto){status.Text=LastFailure.Length>0?LastFailure:"PRIPREMA — obe kartice smeju da rade. Kada jedna svira, a druga je pauzirana posle reklame, pritisni POČNI.";return;}
         if(Decks.Any(d=>d.State.BlockReason.Length>0)){status.Text="YouTube traži prijavu. Otvori „YouTube prijava“.";return;}
         status.Text=Stage switch{

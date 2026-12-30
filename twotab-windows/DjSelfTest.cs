@@ -53,6 +53,12 @@ static class DjSelfTest
             await Wait(()=>f.Decks[1].State.BpmConfidence>=.4&&Math.Abs(f.Decks[1].State.Bpm-120)<3,"Native track BPM stays normalized after changing playback speed",20);
             await ui.Sync(0);await Wait(()=>Math.Abs(f.Decks[0].State.Rate-1.04)<.01,"SYNC matches other deck effective tempo");
             await ui.SetTempo(0,1);await ui.SetTempo(1,1);
+            await f.Command(0,"pause()");await ui.Seek(0,3.17);await Wait(()=>f.Decks[0].State.Paused&&!f.Decks[0].State.Seeking,"Pause for quantized cue and beat jump");
+            ui.Quantize[0]=true;await ui.SetCue(0);Check(Math.Abs(ui.Bank(0).Cue-3)<.08,"Quantized CUE uses the measured beat grid");
+            await ui.BeatJump(0,4);await Wait(()=>f.Decks[0].State.Paused&&Math.Abs(f.Decks[0].State.Time-5)<.08,"Four-beat jump changes actual browser position without starting a paused deck");
+            await ui.HotCue(0,7,true);Check(ui.Bank(0).Hot.Length==8&&Math.Abs(ui.Bank(0).Hot[7]!.Value-5)<.08,"Eighth hot cue is stored and persisted");
+            await ui.Seek(0,10);await Task.Delay(300);await ui.HotCue(0,7);await Wait(()=>!f.Decks[0].State.Paused&&f.Decks[0].State.Time>=4.9&&f.Decks[0].State.Time<7,"Eighth hot cue recalls and starts actual media");
+            ui.Quantize[0]=false;
             ui.DeckUi[0].Mid.Value=-12;await ui.ApplyFx(0);await Wait(()=>f.Decks[0].State.FxActive&&f.Decks[0].State.FxRms>0,"EQ processes real captured audio",10);
             Check((await f.Script(0,"document.querySelector('video').muted"))=="true","EQ prevents original and processed audio playing twice");
             await ui.ResetFx(0);await Wait(()=>!f.Decks[0].State.FxActive&&!f.Decks[0].State.Muted,"EQ bypass restores original output");
@@ -63,6 +69,13 @@ static class DjSelfTest
             double flat=await OutputLevel();ui.DeckUi[0].Filter.Value=-100;await ui.ApplyFx(0);await Task.Delay(400);double filtered=await OutputLevel();
             Check(filtered>0&&filtered<flat*.4,"Low-pass filter materially attenuates broadband calibration output");
             await ui.ResetFx(0);await Wait(()=>!f.Decks[0].State.FxActive&&!f.Decks[0].State.Muted,"Filter reset restores unprocessed playback");
+            await ui.PerformanceFx(0,.3,.2);await Wait(()=>f.Decks[0].State.FxActive&&Math.Abs(f.Decks[0].State.EchoWet-.3)<.001&&Math.Abs(f.Decks[0].State.ReverbWet-.2)<.001,"Performance controls combine real echo and reverb");
+            await Wait(()=>f.Decks[0].State.OutputPeak>0,"Output meter measures the actual processed signal");
+            ui.DeckUi[0].Low.Value=-3;await ui.ApplyFx(0);Check(f.Decks[0].State.EchoWet>.2,"Manual EQ does not silently erase performance echo");
+            await ui.ResetFx(0);await Wait(()=>!f.Decks[0].State.FxActive&&f.Decks[0].State.EchoWet==0&&f.Decks[0].State.ReverbWet==0,"Reset FX clears all performance effects");
+            ui.ShowPerformance();await Task.Delay(500);var performance=Application.OpenForms.OfType<PerformanceForm>().Single();
+            Check(performance.Visible&&f.Host!.Pages.Length==2&&!f.Auto,"Performance panel shares the same two pages without arming Auto");
+            using(var shot=new Bitmap(performance.Width,performance.Height)){performance.DrawToBitmap(shot,new Rectangle(Point.Empty,performance.Size));shot.Save(Path.Combine(Program.TestPath,"performance.png"),ImageFormat.Png);}performance.Close();
             var pages=f.Host!.Pages.ToArray();double time=f.Decks[0].State.Time;
             await f.Command(1,"seek(5)");await f.Command(1,"play()");
             await Wait(()=>f.Decks.All(d=>!d.State.Paused),"Both decks playing for Auto button guard");ui.RefreshState();
@@ -82,7 +95,7 @@ static class DjSelfTest
             await ui.SetTempo(0,1.05);Check(!f.Auto,"Manual DJ command safely disarms Auto");
             await Wait(()=>Math.Abs(f.Decks[0].State.Rate-1.05)<.001&&!f.Decks[0].State.Paused,"Manual takeover applies requested control and keeps active video playing");
             await ui.SetTempo(0,1);await f.Command(1,"pause()");
-            Check(MainForm.AutoLimitSeconds==150,"Auto DJ retains 2:30 ceiling");
+            Check(!ui.Engine.PlanSummary.Contains("najkasnije"),"Console no longer enforces a fixed transition ceiling");
             ui.Activate();ui.RefreshState();await Task.Delay(400);
             Check(ui.DeckUi.All(d=>d.Play.Visible&&d.Hot.All(h=>h.Visible)&&d.Low.Visible&&d.Wave.Height>=20),"Native DJ layout exposes transport, hot cues, EQ and waveform");
             Check(ui.DeckUi.All(d=>d.ResetEq.Parent!.ClientRectangle.Contains(d.ResetEq.Bounds)&&d.ResetEq.Height>=24),"EQ reset label and full button fit inside the visible control row");
