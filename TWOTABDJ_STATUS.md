@@ -1,37 +1,41 @@
-# TwoTabDJ Studio 0.7.2 — verified release
+# TwoTabDJ Studio 0.8.0 — verified preview release
 
-## User scope
-Study ten leading DJ tools and integrate useful capabilities while retaining two YouTube tabs, manual console, separate Auto DJ and explicit POČNI. User explicitly removed the 2:30 limit. User wants a world-leading complete suite; do not claim that scope has been fulfilled or assert professional/human-DJ equivalence.
+## Scope and remaining work
+User asks for a complete world-class professional DJ suite, retaining two YouTube tabs, manual console and separate Auto DJ with explicit POČNI. User removed the 2:30 limit. That overall request is NOT complete. Do not claim professional-suite parity, human-DJ equivalence or complete YouTube end-to-end verification.
 
-## Implemented
-- Removed the 150-second cutoff from all runtime scheduling. Timing uses a fresh sustained energy drop after the opening or an ending window accounting for playback rate and complete fade. Only measured accent cycles affect ending alignment.
-- Ranks executable transition combinations, with reasons and conservative fallback; preserves bass/EQ/filter/echo/reverb combinations from 0.6.1.
-- Performans panel: eight persistent hot cues, migration of old four-slot banks; optional measured-grid cue/loop quantization; +/-4 and +/-16 beat jumps; 16/32-beat loops; independent echo/reverb controls; output peak meters; readable control feedback.
-- Corrected panel row stretching and quantization label clipping after screenshot inspection.
-- Native tempo is retained through playback-rate changes while a new measurement window is collected. Tempo confidence and beat-phase confidence are separate. Quantization and phase correction require measured phase evidence.
-- Transient smoothing and phase-supported octave correction address every-second-pulse locking after browser pitch preservation. Unit tests include fractional-rate alternating and time-jittered pulses.
-- Test signala launches isolated local calibration with a separate browser profile, preserving the user's prepared tabs.
-- Existing two actual Chrome/Edge tabs, preparation, ads/readiness guards, POČNI, manual console, cue restoration, auto continuation, ending behavior and bounded sparse-tail loop retained.
+## Newly implemented
+- AUDIO / MIDI panel sharing the same two controlled Chrome/Edge tabs.
+- Master output selection and separate pre-fader headphone routing using permitted browser output devices. Same/default master cue destination rejected; hot device changes disable cue. Physical two-device routing remains unverified.
+- Explicit stereo master recording to standard 48 kHz / 16-bit WAV. Captures only the two deck master paths, including actual processed FX, without microphone or cue monitoring. Bounded packet/ring buffers, timestamp alignment, continuous writes/header updates and final JSON diagnostics. No automatic recording, no whole-track download. Browser/CPU interruptions remain possible; not a sample-accurate hardware recorder.
+- Windows winmm MIDI Note and absolute CC input, device selection, learn/delete, persistent device/channel/control mapping, rising-edge transport actions and coalesced continuous controls. Actual physical controllers remain unverified. Manual MIDI commands disarm Auto.
+- Device routing stays opt-in, with no sink changes merely from starting the app. The optional device-list permission immediately stops the temporary microphone stream and never records/connects it.
+- Existing manual pult, eight cue pads, quantization, loops, EQ/filter/echo/reverb, planner and Auto DJ remain. No 150-second cutoff.
 
-## Review
-Official documentation for rekordbox, Serato DJ Pro, VirtualDJ, Traktor Pro, djay Pro, Mixxx, DJUCED, Engine DJ Desktop, DJ.Studio and Ableton Live reviewed. Mapping and explicit omissions in twotab-windows/FEATURE_REVIEW.md. No hands-on comparative test of all ten is claimed. Proprietary code/models are not copied.
+## Verified executable
+Version: 0.8.0, unsigned preview, public prerelease.
+Source: e1c43329c4b96b99a62db4bc5b94112d1a48a828
+Run: https://github.com/f2608048/beat-plus-one-legal/actions/runs/52825304113
+Job: 163521042199
+All build, four Windows test suites, evidence upload and publication steps succeeded.
+Download: https://github.com/f2608048/beat-plus-one-legal/releases/download/twotab-dj-0.8.0/TwoTabDJ-0.8.0.exe
+Size: 51,787,559 bytes
+SHA256: 9d695a15e8eef85dbfbce5ff76f091c8cab6da519bf9e2595caf073429c1b34c
+The downloaded Actions binary matches the release asset size/hash. The same binary was copied to the user's private Drive; no private Drive file identifier is published here.
 
-## Verified release
-Source: 786a850cf58e46c8079f4a923df38df1da2a067f
-Run: https://github.com/f2608048/beat-plus-one-legal/actions/runs/52784120835
-Job: 163380308188
-All workflow steps succeeded, including publication. Direct download:
-https://github.com/f2608048/beat-plus-one-legal/releases/download/twotab-dj-0.7.2/TwoTabDJ-0.7.2.exe
-Size: 51,761,612 bytes
-SHA256: aaaf04a0bae99e30c582d7c2b97f9d33de3ef963496d0bf08e10f4e9f4b2f0d2
-Downloaded Actions binary size/hash match the published release asset's size/digest. Release is public, prerelease=true, draft=false, target source matches above.
-
-Windows suites: manual PASS 86 checks; automatic strategy/effects/bridge PASS 82 checks; Auto regression PASS 57 checks, six transitions; interactive passed=true/ui=true. Combined ten completed automatic transitions across mix and Auto suites. Combined 225 assertions include repeated planner cases; they are not 225 independent end-to-end scenarios. DSP unit tests passed including jittered fractional-rate pulses. Fresh native 120 BPM estimates after a sustained 1.04 speed change measured about 119.7–119.8 BPM, with distinct beat-phase confidence. Screenshots of the actual native main console and Performans panel inspected; clipped quantization text and oversized effect rows corrected.
-
-Evidence artifact: 18253728932; binary artifact: 18255970020. Durable JSON reports saved under verification/twotab-0.7.2-*.json. These prove local calibration behavior, not real YouTube music/ad/sign-in operation.
-
-## Prior checks and failures
-0.7.0 and 0.7.1 passed all three Windows suites (85 manual, 81 mix, 57 Auto; ten automatic transitions combined). 0.7.1 published successfully. Subsequent repeated testing caught intermittent half-tempo loss after a sustained 1.04 speed change; 0.7.2 corrects it and includes strengthened diagnostics/tests. Never present old successful runs as proof of the final binary.
+## Evidence
+- Studio PASS: 31 assertions, including native MIDI enumeration, packed-message decoding/learn/release/persistence, actual mapped transport/crossfader, real two-deck WAV recording, muted-master exclusion, header/duration checks and explicit Auto readiness/takeover.
+- Manual PASS: 86 assertions.
+- Mix strategy/effects PASS: 82 assertions.
+- Auto regression PASS: 57 assertions, six transitions; interactive passed=true/ui=true.
+- 256 combined assertions include repeated planner assertions, NOT 256 independent end-to-end scenarios. Ten completed automatic handovers across mix and Auto suites.
+- Recording: 9.926 seconds; 0 late frames, 0 dropped packets, 0 clipped samples. Measured RMS 0.0236348 processed A, exactly 0 during muted interval, 0.0151201 direct B. Standard finalized WAV size 1,905,836 bytes.
+- DSP tests pass on nonmusical calibration pulses/noise and an isolated chord exercise.
+- Native main/studio screenshots inspected: controls and labels fit the windows.
+- Durable reports: verification/twotab-0.8.0-*.json.
+- Evidence artifact 18272271008; binary artifact 18271404557 (temporary retention).
 
 ## Limitations
-Only local nonmusical calibration, actual Chrome transport/audio graphs, native Windows controls and simulated ad states are exercised. No protected music fetched. Real YouTube music/ads/sign-in and the user's physical Windows 10 laptop remain unverified. No stems, semantic verse/chorus/vocal/wordplay model, scratching/DVS, MIDI hardware, isolated headphone routing, full-track waveform/look-ahead, whole-playlist arrangement or recording/export. Binary remains unsigned preview. Not the best DJ application or a complete professional-suite replacement.
+No source-separation/stem model, semantic full-track verse/chorus/vocal/wordplay analysis, full-track waveform/look-ahead, professional scratch/DVS/HID, relative jog encoders, whole-playlist arrangement, signed installer or physical-device QA. Real YouTube music, advertisements and sign-in, and the user's Windows 10 laptop, are not end-to-end verified. Tests used local nonmusical signals only; no protected music was fetched.
+
+## Development failures retained for transparency
+Initial 0.8.0 compile failed due to a label helper hiding Form.Text; fixed. Next studio run incorrectly dispatched the legacy self-test; fixed its entry condition. The legacy run also failed its muted-tempo assertion; removed unnecessary default sink calls and made routing explicitly opt-in. Final exact source/executable then passed all four suites. Failed runs are not counted as successful verification.
