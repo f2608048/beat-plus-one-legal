@@ -48,9 +48,12 @@ static class DjSelfTest
             await ui.SetCrossfader(1000);await Wait(()=>f.Decks[0].State.Volume<.001&&f.Decks[1].State.Volume>.99,"Crossfader right keeps B and mutes A");
             await ui.SetCrossfader(500);await Wait(()=>f.Decks.All(d=>Math.Abs(d.State.Volume-Math.Sqrt(.5))<.002),"Center crossfader uses equal-power gains");
             await ui.Seek(0,0);await ui.Seek(1,0);await f.Command(0,"play()");await f.Command(1,"play()");
-            await Wait(()=>f.Decks.All(d=>d.State.BpmConfidence>=.4&&Math.Abs(d.State.Bpm-120)<3),"Both actual Chrome captures measure 120 BPM pulses",22);
+            await Wait(()=>f.Decks.All(d=>d.State.BpmConfidence>=.4&&d.State.TempoStability>.65&&Math.Abs(d.State.Bpm-120)<3),"Both actual Chrome captures measure stable 120 BPM pulses",22);
             await ui.SetTempo(1,1.04);await Task.Delay(500);
             await Wait(()=>f.Decks[1].State.BpmConfidence>=.4&&Math.Abs(f.Decks[1].State.Bpm-120)<3,"Native track BPM stays normalized after changing playback speed",20);
+            var rateTrace=new List<object>();for(int j=0;j<22;j++){await Task.Delay(500);var s=f.Decks[1].State;rateTrace.Add(new{s.Time,s.Rate,s.Bpm,s.BpmConfidence,s.TempoStability});}
+            File.WriteAllText(Path.Combine(Program.TestPath,"rate-reanalysis.json"),JsonSerializer.Serialize(rateTrace));
+            await Wait(()=>f.Decks[1].State.BpmConfidence>=.4&&Math.Abs(f.Decks[1].State.Bpm-120)<3,"Fresh audio reanalysis still identifies native tempo after a sustained speed change",10);
             await ui.Sync(0);await Wait(()=>Math.Abs(f.Decks[0].State.Rate-1.04)<.01,"SYNC matches other deck effective tempo");
             await ui.SetTempo(0,1);await ui.SetTempo(1,1);
             await f.Command(0,"pause()");await ui.Seek(0,3.17);await Wait(()=>f.Decks[0].State.Paused&&!f.Decks[0].State.Seeking,"Pause for quantized cue and beat jump");
