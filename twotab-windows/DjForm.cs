@@ -60,7 +60,7 @@ public sealed class DjForm : Form
     public string LastAction {get;private set;}="";
     public DjForm()
     {
-        Text="TwoTabDJ Studio — 0.5.0";BackColor=Color.FromArgb(16,20,28);ForeColor=Ink;Font=new Font("Segoe UI",9);
+        Text="TwoTabDJ Studio — 0.5.1";BackColor=Color.FromArgb(16,20,28);ForeColor=Ink;Font=new Font("Segoe UI",9);
         AutoScaleMode=AutoScaleMode.Dpi;MinimumSize=new Size(980,690);
         Size=new Size(Math.Min(1180,Screen.PrimaryScreen!.WorkingArea.Width),Math.Min(800,Screen.PrimaryScreen.WorkingArea.Height));
         StartPosition=FormStartPosition.CenterScreen;
@@ -129,7 +129,9 @@ public sealed class DjForm : Form
         p.Controls.Add(Row(u.TempoText,u.Tempo,u.KeyLock,Button("RESET",()=>SetTempo(i,1))),0,10);
         foreach(var b in new[]{u.Low,u.Mid,u.High})Slider(b,-12,12,0);Slider(u.Filter,-100,100,0);
         foreach(var b in new[]{u.Low,u.Mid,u.High,u.Filter})b.Scroll+=async(_,_)=>{if(!updating)await Act(()=>ApplyFx(i));};
-        var fx=Row(EqColumn("LOW",u.Low),EqColumn("MID",u.Mid),EqColumn("HIGH",u.High),EqColumn("FILTER",u.Filter),Button("EQ 0",()=>ResetFx(i)));p.Controls.Add(fx,0,11);
+        var resetEq=Button("RESET EQ",()=>ResetFx(i));
+        resetEq.Paint+=(_,e)=>TextRenderer.DrawText(e.Graphics,resetEq.Text,resetEq.Font,resetEq.ClientRectangle,resetEq.ForeColor,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine);
+        var fx=Row(EqColumn("LOW",u.Low),EqColumn("MID",u.Mid),EqColumn("HIGH",u.High),EqColumn("FILTER",u.Filter),resetEq);p.Controls.Add(fx,0,11);
         Slider(u.Volume,0,100,100);u.Volume.Scroll+=async(_,_)=>{if(!updating)await Act(ApplyMix);};u.FxText.AutoEllipsis=true;
         p.Controls.Add(Row(Label("KANAL"),u.Volume,u.FxText),0,12);return p;
     }
@@ -179,7 +181,7 @@ public sealed class DjForm : Form
         {
             var u=DeckUi[i];var s=Engine.Decks[i].State;
             if(u.Id!=s.Id){u.Id=s.Id;u.Low.Value=u.Mid.Value=u.High.Value=u.Filter.Value=0;}
-            u.Title.Text=(i==0?"A":"B")+"  /  "+(s.Title.Length>0?s.Title:"Otvori YouTube snimak");
+            u.Title.Text=(i==0?"A":"B")+"  /  "+(s.Title.Length>0?s.Title.Replace("[A] ","").Replace("[B] ",""):"Otvori YouTube snimak");
             u.Info.Text=s.Ad?"REKLAMA — pripremi snimak posle reklame":$"{(s.BpmConfidence>=.4?$"≈ {s.Bpm:0.0} BPM":"BPM: čeka zvuk")}    ·    {(s.KeyConfidence>=.15?s.Key:"Tonalitet: —")}    ·    {(s.Paused?"PAUZA":"SVIRA")}";
             u.Clock.Text=$"{Time(s.Time)}  /  {Time(s.Duration)}    ·    Preostalo {Time(s.Duration-s.Time)}    ·    poslednjih 6 s zvuka";
             if(!u.DragSeek)u.Seek.Value=(int)Math.Clamp(s.Duration>0?s.Time/s.Duration*10000:0,0,10000);

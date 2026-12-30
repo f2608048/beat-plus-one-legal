@@ -1,4 +1,4 @@
-# TwoTabDJ Studio 0.5.0 — Windows preview
+# TwoTabDJ Studio 0.5.1 — Windows preview
 
 One standalone Windows x64 EXE. Requires installed Chrome or Edge, no extension/Developer Mode. Open the EXE, use the two app-owned browser tabs to select content, and control them from the main DJ console. AUTO DJ opens the previous automation panel separately. Closing AUTO DJ hides its window without interrupting playback. Press POČNI once when one real clip plays and the other is paused.
 

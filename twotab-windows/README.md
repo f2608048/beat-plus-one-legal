@@ -1,4 +1,4 @@
-# TwoTabDJ Studio 0.5.0 — manual DJ console + Auto DJ
+# TwoTabDJ Studio 0.5.1 — manual DJ console + Auto DJ
 
 The normal executable opens a native Windows manual DJ console. Its AUTO DJ button opens the existing automation panel as a second window using the same two Chrome/Edge tabs and browser profile. Closing that panel hides it; closing the main console closes the app-owned browser. The actual YouTube pages remain in normal Chrome/Edge, not embedded webviews. No extension or Developer Mode is required. A compatible installed Chrome or Edge is required.
 

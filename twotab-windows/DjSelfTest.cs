@@ -76,6 +76,9 @@ static class DjSelfTest
             ui.Activate();ui.RefreshState();await Task.Delay(400);
             Check(ui.DeckUi.All(d=>d.Play.Visible&&d.Hot.All(h=>h.Visible)&&d.Low.Visible&&d.Wave.Height>=20),"Native DJ layout exposes transport, hot cues, EQ and waveform");
             using(var bmp=new Bitmap(ui.Width,ui.Height)){ui.DrawToBitmap(bmp,new Rectangle(Point.Empty,ui.Size));bmp.Save(Path.Combine(Program.TestPath,"dj-console.png"),ImageFormat.Png);}
+            ui.TopMost=true;ui.Activate();await Task.Delay(400);
+            try{using var screen=new Bitmap(ui.Width,ui.Height);using var g=Graphics.FromImage(screen);g.CopyFromScreen(ui.Location,Point.Empty,ui.Size);screen.Save(Path.Combine(Program.TestPath,"dj-screen.png"),ImageFormat.Png);}catch{}
+            ui.TopMost=false;
             ui.ShowAuto();await Task.Delay(300);using(var bmp=new Bitmap(f.Width,f.Height)){f.DrawToBitmap(bmp,new Rectangle(Point.Empty,f.Size));bmp.Save(Path.Combine(Program.TestPath,"auto-panel.png"),ImageFormat.Png);}f.Close();
         }
         catch(Exception ex){error=ex.ToString();}
