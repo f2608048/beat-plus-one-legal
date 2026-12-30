@@ -72,6 +72,7 @@ public sealed class MainForm : Form
     public int OverlapTicks;
     public readonly List<double> CueHistory = [];
     public bool Auto = false;
+    public const double AutoLimitSeconds = 150;
     public bool VerificationRunning;
     public int VerificationStep,VerificationChecks;
     public string VerificationError="";
@@ -105,7 +106,7 @@ public sealed class MainForm : Form
 
     public MainForm()
     {
-        Text = "TwoTabDJ — 0.4.6";
+        Text = "TwoTabDJ — 0.4.7";
         Width = 1100; Height = 410; MinimumSize = new Size(840,380);
         BackColor = Color.FromArgb(22,23,29); ForeColor = Color.White;
         Font = new Font("Segoe UI", 10);
@@ -120,7 +121,7 @@ public sealed class MainForm : Form
         login.Click+=async(_,_)=>await Login();
         verify.Click+=async(_,_)=>{if(!VerificationRunning)await RunVerification();};
         copyResult.Click+=(_,_)=>{
-            var snapshot=$"TwoTabDJ 0.4.6 | AUTO={Auto} | stanje={Stage} | aktivna={Active} | prelazi={Completed} | {Host?.Version}\r\n"+
+            var snapshot=$"TwoTabDJ 0.4.7 | AUTO={Auto} | stanje={Stage} | aktivna={Active} | prelazi={Completed} | {Host?.Version}\r\n"+
                 string.Join("\r\n",Decks.Select((d,i)=>$"{(i==0?"A":"B")}: pauza={d.State.Paused}, reklama={d.State.Ad}, vreme={d.State.Time:0.0}/{d.State.Duration:0.0}, BPM={d.State.Bpm:0.0}, analiza={d.State.SampleSeconds:0.0}s, zvuk={d.State.Volume:0.00}, spremna={Ready(i)}"))+"\r\n"+LastFailure;
             Clipboard.SetText(snapshot+(verificationSummary.Length>0?"\r\n"+verificationSummary:""));MessageBox.Show("Stanje je kopirano. Možeš ga nalepiti u razgovor.","TwoTabDJ");
         };
@@ -242,7 +243,7 @@ public sealed class MainForm : Form
             foreach(Control c in Controls)c.Enabled=true;
             await StopCore("");
             var reason=VerificationError.Contains("AUTHENTICATION REQUIRED") ? "YouTube traži prijavu. Klikni „YouTube prijava“, prijavi se, pa „Nastavi posle prijave“." : "Provera nije prošla. Klikni „Kopiraj rezultat“ i pošalji rezultat u razgovor.";
-            verificationSummary="TwoTabDJ 0.4.6 — "+(passed?"PROVERA USPEŠNA":"PROVERA NIJE PROŠLA")+"\r\n"+
+            verificationSummary="TwoTabDJ 0.4.7 — "+(passed?"PROVERA USPEŠNA":"PROVERA NIJE PROŠLA")+"\r\n"+
                 "Provere: "+VerificationChecks+"; prelazi: "+Completed+"; pregledač: "+Host.Version+"\r\n"+
                 (passed?"Automatski prelazi u obe strane, pauzirane početne tačke i preklapanje zvuka su potvrđeni.":reason)+
                 (VerificationError.Length>0?"\r\nDetalj: "+VerificationError.Split('\n')[0]:"");
@@ -336,10 +337,12 @@ public sealed class MainForm : Form
                     if(Math.Abs(a.State.Volume-a.Gain)>.01)await SetGain(Active,a.Gain);
                     if(Ready(1-Active))
                     {
+                        bool limitDue=a.State.Time>=AutoLimitSeconds;
                         if(b.AnalysedKey!=b.Key||Math.Abs(b.AnalysedCue-b.State.Time)>.2)
                         {
-                            if(b.State.SampleSeconds>=12&&b.State.Analysis)CacheProfile(1-Active,b.State.Time);
-                            else if(a.State.Duration-a.State.Time>22){await BeginProbe();}
+                            if(limitDue)CacheProfile(1-Active,b.State.Time);
+                            else if(b.State.SampleSeconds>=12&&b.State.Analysis)CacheProfile(1-Active,b.State.Time);
+                            else if(a.State.Duration-a.State.Time>22&&AutoLimitSeconds-a.State.Time>22){await BeginProbe();}
                             else CacheProfile(1-Active,b.State.Time);
                         }
                         if(Stage=="idle")
@@ -349,13 +352,13 @@ public sealed class MainForm : Form
                             var beat=a.State.Bpm>0?60/a.State.Bpm:1;
                             bool ending=a.State.Duration-a.State.Time<=duration+Math.Max(1.5,beat*2);
                             bool musical=a.State.BpmConfidence>=.4&&a.State.LowEnergy&&(Now-armedAt)/1000d>=beat*4;
-                            planText=$"Čekam pad energije ili završetak · prelaz {duration:0.0} s";
-                            if(ending||musical)await StartTransition();
+                            planText=$"Čekam muzički trenutak · najkasnije na 2:30 snimka · prelaz {duration:0.0} s";
+                            if(ending||musical||limitDue)await StartTransition();
                         }
                     }
                     else
                     {
-                        armedAt=0;planText="Sledeću karticu pripremi i pauziraj kada reklama završi.";
+                        armedAt=0;planText=a.State.Time>=AutoLimitSeconds?"Dostignuto 2:30 — čekam spreman sledeći snimak bez reklame.":"Sledeću karticu pripremi i pauziraj kada reklama završi.";
                         if(!b.State.Paused&&b.State.Controlled)await Command(1-Active,"release()");
                     }
                 }
@@ -399,7 +402,7 @@ public sealed class MainForm : Form
         if(!b.State.Usable)return;
         if(b.State.Paused&&!b.State.Ended&&Now-phaseAt>1500){Stage="idle";await Command(incoming,"release()");return;}
         bool enough=b.State.SampleSeconds-probeSamples>=Math.Min(14,Math.Max(1,b.State.Duration-cue-.5));
-        bool urgent=Decks[Active].State.Duration-Decks[Active].State.Time<7;
+        bool urgent=Decks[Active].State.Duration-Decks[Active].State.Time<7||AutoLimitSeconds-Decks[Active].State.Time<7;
         bool noCapture=Now-phaseAt>18000&&b.State.SampleSeconds-probeSamples<1;
         if(enough||urgent||noCapture||b.State.Ended)
         {

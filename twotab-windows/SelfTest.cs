@@ -30,6 +30,8 @@ static class SelfTest
                 var dir=Path.Combine(Program.TestPath,"fixtures");Directory.CreateDirectory(dir);CreateCalibration(Path.Combine(dir,"test.wav"));
                 File.WriteAllText(Path.Combine(dir,"watch.html"),"<!doctype html><meta charset='utf-8'><title>TwoTabDJ calibration</title><body><h1>Local calibration pulses — not YouTube</h1><video controls preload='auto' src='test.wav'></video></body>");
                 CreateNoise(Path.Combine(dir,"noise.wav"));
+                CreateNoise(Path.Combine(dir,"limit.wav"),170);
+                File.WriteAllText(Path.Combine(dir,"limit.html"),"<!doctype html><meta charset='utf-8'><title>150 second deadline calibration</title><video controls preload='auto' src='limit.wav'></video>");
                 File.WriteAllText(Path.Combine(dir,"noise.html"),"<!doctype html><meta charset='utf-8'><title>No-beat calibration</title><video controls preload='auto' src='noise.wav'></video>");
                 server=new TestServer(dir);url=server.Url;
             }
@@ -128,6 +130,31 @@ static class SelfTest
                 await Wait(()=>f.Decks[lateDeck].Epoch>oldEpoch&&f.Decks[lateDeck].State.Usable,15,"Late replacement becomes ready after the previous video ended");
                 await Wait(()=>f.Completed==4,15,"Late ready video starts automatically without pressing Start again");
                 Assert(f.Auto&&f.Active==lateDeck,"Automation stays armed even after a preparation gap");
+                await f.StopAutomation();
+                string limitUrl=url.Replace("watch.html?v=local-test","limit.html?v=limit");
+                for(int i=0;i<2;i++)
+                {
+                    int n=i;await f.Decks[n].Page!.Navigate(limitUrl);await f.Decks[n].Page!.Focus();
+                    await Wait(()=>f.Decks[n].State.Id=="limit"&&f.Decks[n].State.Usable,20,"Long deadline fixture loaded "+n);
+                    await f.Command(n,"pause()");
+                }
+                await f.Command(0,"seek(145)");await f.Command(1,"seek(2)");await f.Command(0,"play()");
+                await Wait(()=>!f.Decks[0].State.Paused&&f.Decks[1].State.Paused&&!f.Decks[1].State.Seeking,10,"Deadline pair prepared");
+                Assert(await f.StartAutomation(),"Start arms the 2:30 deadline");
+                await Task.Delay(1500);
+                Assert(f.Completed==4&&f.Stage=="idle"&&f.Decks[1].State.Paused,"No forced transition before 2:30 and no new analysis near the deadline");
+                await Wait(()=>f.CueHistory.Count==5,8,"2:30 initiates automatic transition without a rhythm estimate");
+                Assert(f.Decks[0].State.Time>=150&&f.Decks[0].State.Time<151,"Deadline fires at media position 2:30 within one second");
+                await Wait(()=>f.Completed==5,8,"Deadline transition completes automatically");
+                Assert(Math.Abs(f.CueHistory[4]-2)<.15,"Deadline preserves incoming cue");
+                int dueActive=f.Active,adNext=1-f.Active;
+                await f.Decks[adNext].Page!.Navigate(limitUrl+"&ad-next=1");await f.Decks[adNext].Page!.Focus();
+                await Wait(()=>f.Decks[adNext].State.Usable,10,"Replacement prepared for overdue ad guard");
+                await f.Script(adNext,"document.body.classList.add('ad-showing')");
+                await f.Command(dueActive,"seek(151)");await Task.Delay(1600);
+                Assert(f.Auto&&f.Completed==5&&f.Stage=="idle","Deadline does not mix into an advertisement or disable automation");
+                await f.Script(adNext,"document.body.classList.remove('ad-showing')");
+                await Wait(()=>f.Completed==6,12,"Overdue transition happens as soon as actual paused content becomes ready");
             }
             passed=true;
         }
@@ -152,9 +179,9 @@ static class SelfTest
         if(!interactive){if(f.Host!=null)await f.Host.DisposeAsync();Environment.Exit(passed?0:1);}
         return passed;
     }
-    static void CreateNoise(string path)
+    static void CreateNoise(string path,int seconds=12)
     {
-        const int sr=44100,count=sr*12;using var w=new BinaryWriter(File.Create(path));
+        const int sr=44100;int count=sr*seconds;using var w=new BinaryWriter(File.Create(path));
         w.Write(System.Text.Encoding.ASCII.GetBytes("RIFF"));w.Write(36+count*2);w.Write(System.Text.Encoding.ASCII.GetBytes("WAVEfmt "));
         w.Write(16);w.Write((short)1);w.Write((short)1);w.Write(sr);w.Write(sr*2);w.Write((short)2);w.Write((short)16);w.Write(System.Text.Encoding.ASCII.GetBytes("data"));w.Write(count*2);
         var r=new Random(18);for(int i=0;i<count;i++)w.Write((short)r.Next(-1500,1501));
