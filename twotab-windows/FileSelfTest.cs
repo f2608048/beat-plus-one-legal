@@ -11,7 +11,7 @@ static class FileSelfTest
         try
         {
             string path=Path.Combine(Program.TestPath,"pulse.wav");SelfTest.CreateCalibration(path);await ui.OpenFile(0,path);
-            await Wait(()=>f.Decks[0].State.Local&&f.Decks[0].State.Usable,"Authorized local WAV opens in the existing A tab");
+            await Wait(()=>f.Decks[0].State.Id==ui.LocalId(0)&&f.Decks[0].State.Local&&f.Decks[0].State.Usable,"Authorized local WAV opens in the existing A tab");
             Check(f.Host!.Pages.Length==2&&!f.Auto,"Local loading preserves two decks and preparation mode");
             await ui.AnalyzeFile(0);await Wait(()=>f.Decks[0].State.FullProgress>=1&&f.Decks[0].State.FullDuration>40,"Full-file analysis reaches the end of the real decoded file",80);
             Check(f.Decks[0].State.Paused&&f.Decks[0].State.Time<.1,"Whole-file analysis never starts or seeks playback");
@@ -25,9 +25,9 @@ static class FileSelfTest
             var fixtures=Path.Combine(AppContext.BaseDirectory,"formats");
             foreach(string file in Directory.GetFiles(fixtures).Where(p=>new[]{".mp3",".flac",".m4a",".aac",".ogg",".opus",".webm",".mp4"}.Contains(Path.GetExtension(p))))
             {
-                await ui.OpenFile(1,file);await Wait(()=>f.Decks[1].State.Local&&f.Decks[1].State.Usable,"Format opens: "+Path.GetExtension(file));await ui.TogglePlay(1);await Wait(()=>!f.Decks[1].State.Paused&&f.Decks[1].State.Time>.2,"Format plays: "+Path.GetExtension(file));await f.Command(1,"pause()");
+                await ui.OpenFile(1,file);await Wait(()=>f.Decks[1].State.Id==ui.LocalId(1)&&f.Decks[1].State.Local&&f.Decks[1].State.Usable,"Format opens: "+Path.GetExtension(file));await ui.TogglePlay(1);await Wait(()=>!f.Decks[1].State.Paused&&f.Decks[1].State.Time>.2,"Format plays: "+Path.GetExtension(file));await f.Command(1,"pause()");
             }
-            string speech=Path.Combine(fixtures,"voice-mixture.wav");await ui.OpenFile(1,speech);await Wait(()=>f.Decks[1].State.Local&&f.Decks[1].State.Usable,"Local speech/noise mixture prepared for real model inference");
+            string speech=Path.Combine(fixtures,"voice-mixture.wav");await ui.OpenFile(1,speech);await Wait(()=>f.Decks[1].State.Id==ui.LocalId(1)&&f.Decks[1].State.Local&&f.Decks[1].State.Usable,"Local speech/noise mixture prepared for real model inference");
             await ui.SeparateFile(1);Check(ui.Stems[1].ResultFolder!=null,"Bundled Spleeter inference completes without user-installed Python or a network download");
             string folder=ui.Stems[1].ResultFolder!;using(var doc=JsonDocument.Parse(File.ReadAllText(Path.Combine(folder,"separation.json")))){Check(doc.RootElement.GetProperty("stems").GetArrayLength()==2,"Neural model returns two finite stereo stems");File.Copy(Path.Combine(folder,"separation.json"),Path.Combine(Program.TestPath,"model-result.json"));}
             byte[] vocals=File.ReadAllBytes(Path.Combine(folder,"vocals.wav")),instrumental=File.ReadAllBytes(Path.Combine(folder,"instrumental.wav"));

@@ -68,10 +68,11 @@ public sealed class DjForm : Form
     public LocalMediaServer LocalMedia=>media??=new LocalMediaServer();
     public StemService[] Stems {get;}=[new(),new()];
     readonly string[] localIds=["",""];
+    public string LocalId(int i)=>localIds[i];
     readonly Dictionary<string,string>[] stemUrls=[new(),new()];
     public void ShowTracks(){if(tracks==null||tracks.IsDisposed)tracks=new TrackToolsForm(this);tracks.Show(this);tracks.BringToFront();}
     public Task ChooseFile(int i){using var picker=new OpenFileDialog{Filter="Audio/video|*.wav;*.mp3;*.flac;*.m4a;*.aac;*.ogg;*.opus;*.webm;*.mp4|Svi fajlovi|*.*",CheckFileExists=true};return picker.ShowDialog(this)==DialogResult.OK?OpenFile(i,picker.FileName):Task.CompletedTask;}
-    public async Task OpenFile(int i,string path){await Manual();await EndScratch(i);string id=LocalMedia.Register(path);Engine.Host!.LocalOrigins.Add(LocalMedia.Origin);localIds[i]=id;stemUrls[i].Clear();await Engine.Decks[i].Page!.Navigate(LocalMedia.DeckUrl(id));}
+    public async Task OpenFile(int i,string path){await Manual();await EndScratch(i);string id=LocalMedia.Register(path);Engine.Host!.LocalOrigins.Add(LocalMedia.Origin);localIds[i]=id;stemUrls[i].Clear();await Engine.Decks[i].Page!.Navigate(LocalMedia.DeckUrl(id));await Engine.Decks[i].Page!.Focus();}
     void RequireLocal(int i){if(!Engine.Decks[i].State.Local||localIds[i]!=Engine.Decks[i].State.Id)throw new InvalidOperationException("Otvori lokalni audio fajl u ovom kanalu.");}
     public async Task AnalyzeFile(int i){RequireLocal(i);await Engine.Script(i,"window.localAudio.analyze()");}
     public async Task BeginScratch(int i){RequireLocal(i);await Manual();await Engine.Command(i,"scratchStart()");}

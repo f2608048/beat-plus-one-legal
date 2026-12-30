@@ -41,6 +41,7 @@
     fx.hp.frequency.setTargetAtTime(eq.filter>0?20*Math.pow(100,eq.filter):20,t,.02);
     fx.lp.frequency.setTargetAtTime(eq.filter<0?20000*Math.pow(.015,-eq.filter):20000,t,.02);
   }
+  let scratchModuleContext=null;
   let scratchNode=null,scratchPending=false,scratchSeq=0,scratchAt=0,scratchSpeed=0,scratchSaved=null;
   async function scratchBegin(){
     if(!window.localAudio)throw Error('Scratch je dostupan za učitani lokalni fajl.');
@@ -50,7 +51,7 @@
       scratchSaved={paused:v.paused,fxWanted,muted:v.muted,volume:v.volume};scratchAt=v.currentTime;
       if(!ctx){v.muted=true;await v.play();capture(v);if(!ctx){await new Promise(r=>setTimeout(r,150));capture(v);}v.pause();}
       if(!ctx||!source)throw Error('Audio putanja nije spremna. Pusti fajl jednom pa ponovi.');
-      await ctx.resume();await ctx.audioWorklet.addModule(window.localAudio.base+'scratch-worklet.js');if(seq!==scratchSeq){scratchEnd();return;}
+      await ctx.resume();if(scratchModuleContext!==ctx){await ctx.audioWorklet.addModule(window.localAudio.base+'scratch-worklet.js');scratchModuleContext=ctx;}if(seq!==scratchSeq){scratchEnd();return;}
       v.pause();v.muted=scratchSaved.muted;if(!managed)control(scratchSaved.muted?0:scratchSaved.volume);captureInput?.disconnect(source);
       scratchNode=new AudioWorkletNode(ctx,'twotab-scratch',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2]});
       scratchNode.port.onmessage=e=>scratchAt=e.data.position/b.sampleRate;
