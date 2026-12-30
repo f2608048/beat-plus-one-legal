@@ -188,7 +188,7 @@ public sealed class DjForm : Form
     async Task Manual(){if(Engine.Auto){await Engine.StopAutomation();LastAction="Ručna kontrola — Auto DJ je zaustavljen.";}}
     public async Task Search(int i){Engine.Decks[i].Search.Text=DeckUi[i].Search.Text;await Engine.NavigateInput(i);}
     public void ShowAuto(){if(!Engine.Visible)Engine.Show(this);Engine.BringToFront();}
-    public async Task TogglePlay(int i){await Manual();var s=Engine.Decks[i].State;if(!s.HasVideo)return;await Engine.Command(i,s.Paused?"play()":"pause()");}
+    public async Task TogglePlay(int i){await Manual();await Engine.Command(i,"togglePlay()");}
     public async Task Seek(int i,double at){RequireContent(i);await Manual();await Engine.Command(i,"seek("+N(Math.Clamp(at,0,Engine.Decks[i].State.Duration-.1))+")");}
     public Task SetCue(int i){RequireContent(i);Bank(i).Cue=CuePosition(i);SaveCues();LastAction="CUE zapamćen.";return Task.CompletedTask;}
     public async Task RecallCue(int i){RequireContent(i);await Manual();await Engine.Command(i,"loop(0,0,false)");await Engine.Command(i,"pause()");await Seek(i,Bank(i).Cue);}

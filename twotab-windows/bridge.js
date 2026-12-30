@@ -159,6 +159,7 @@
       return state();
     },
     release(){release();return state();},
+    togglePlay(){const v=video();if(v){error='';if(v.paused)v.play().catch(e=>error=e.message);else{clearTimeout(schedule);scheduled=false;v.pause();}}return state();},
     pause(){clearTimeout(schedule);scheduled=false;video()?.pause();return state();},
     play(){error='';video()?.play().catch(e=>error=e.message);return state();},
     seek(t){const v=video();if(v)v.currentTime=t;return state();},
