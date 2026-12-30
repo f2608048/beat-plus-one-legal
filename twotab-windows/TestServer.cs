@@ -31,7 +31,7 @@ sealed class TestServer : IDisposable
             var path=parts[1].Split('?')[0];string? range=null;
             File.AppendAllText(Path.Combine(Program.TestPath,"fixture-requests.txt"),DateTime.UtcNow.ToString("O")+" "+path+"\n");
             while(!string.IsNullOrEmpty(line=await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5))))if(line.StartsWith("Range: bytes=",StringComparison.OrdinalIgnoreCase))range=line[13..];
-            if(path!="/watch.html"&&path!="/test.wav"&&path!="/noise.html"&&path!="/noise.wav"&&path!="/limit.html"&&path!="/limit.wav") { await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"));return; }
+            if(path!="/bass.html"&&path!="/bass.wav"&&path!="/fast.html"&&path!="/fast.wav"&&path!="/dense.html"&&path!="/dense.wav"&&path!="/watch.html"&&path!="/test.wav"&&path!="/noise.html"&&path!="/noise.wav"&&path!="/limit.html"&&path!="/limit.wav") { await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"));return; }
             var data=await File.ReadAllBytesAsync(Path.Combine(folder,path[1..]));
             int start=0,end=data.Length-1;bool partial=false;
             if(range!=null){var r=range.Split('-');if(int.TryParse(r[0],out int n)){start=Math.Clamp(n,0,end);partial=true;}if(r.Length>1&&int.TryParse(r[1],out int e))end=Math.Clamp(e,start,end);}

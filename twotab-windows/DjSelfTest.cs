@@ -15,12 +15,14 @@ static class DjSelfTest
         }
         try
         {
+            checks.AddRange(PlannerTests.Run());
             var dir=Path.Combine(Program.TestPath,"fixtures");Directory.CreateDirectory(dir);SelfTest.CreateCalibration(Path.Combine(dir,"test.wav"));
             File.WriteAllText(Path.Combine(dir,"watch.html"),"<!doctype html><title>Local DJ calibration</title><video controls preload='auto' src='test.wav'></video>");
             SelfTest.CreateNoise(Path.Combine(dir,"noise.wav"),60);
             File.WriteAllText(Path.Combine(dir,"noise.html"),"<!doctype html><title>Local white-noise filter calibration</title><video controls preload='auto' src='noise.wav'></video>");
             server=new TestServer(dir);
             for(int i=0;i<2;i++){int n=i;await f.Decks[i].Page!.Navigate(server.Url+(i==1?"&deck=b":""));await f.Decks[i].Page!.Focus();await Wait(()=>f.Decks[n].State.Usable,"Deck ready "+i);}
+            ui.RefreshState();Check(!ui.AutoButton.Enabled,"AUTO DJ is disabled with both decks paused");
             Check(!f.Auto&&f.Decks.All(d=>!d.State.Controlled),"Opening DJ console does not arm Auto or alter playback");
             ui.Activate();ui.DeckUi[0].Play.PerformClick();
             await Wait(()=>!f.Decks[0].State.Paused&&f.Decks[0].State.Time>1,"Native PLAY button starts A");
@@ -62,6 +64,14 @@ static class DjSelfTest
             Check(filtered>0&&filtered<flat*.4,"Low-pass filter materially attenuates broadband calibration output");
             await ui.ResetFx(0);await Wait(()=>!f.Decks[0].State.FxActive&&!f.Decks[0].State.Muted,"Filter reset restores unprocessed playback");
             var pages=f.Host!.Pages.ToArray();double time=f.Decks[0].State.Time;
+            await f.Command(1,"seek(5)");await f.Command(1,"play()");
+            await Wait(()=>f.Decks.All(d=>!d.State.Paused),"Both decks playing for Auto button guard");ui.RefreshState();
+            Check(!ui.AutoButton.Enabled,"AUTO DJ is disabled while both decks play");
+            ui.AutoButton.PerformClick();Check(!f.Visible&&!f.Auto,"Disabled AUTO DJ button cannot open or arm automation");
+            await f.Command(1,"pause()");await Wait(()=>f.CanArm(out _),"A valid paused incoming deck enables a transition plan");ui.RefreshState();
+            Check(ui.AutoButton.Enabled,"AUTO DJ becomes enabled only for a valid prepared pair");
+            await f.Script(1,"document.body.classList.add('ad-showing')");await Wait(()=>f.Decks[1].State.Ad,"Ad state observed for button guard");ui.RefreshState();Check(!ui.AutoButton.Enabled,"AUTO DJ disables again for an incoming advertisement");
+            await f.Script(1,"document.body.classList.remove('ad-showing')");await Wait(()=>f.CanArm(out _),"Actual content restores button readiness");ui.RefreshState();
             ui.AutoButton.PerformClick();await Task.Delay(600);
             Check(f.Visible&&f.Host.Pages.Length==2&&ReferenceEquals(pages[0],f.Host.Pages[0])&&ReferenceEquals(pages[1],f.Host.Pages[1]),"Auto DJ opens as separate window sharing same two tabs");
             f.Close();await Task.Delay(600);

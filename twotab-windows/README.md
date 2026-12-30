@@ -1,4 +1,4 @@
-# TwoTabDJ Studio 0.5.2 — manual DJ console + Auto DJ
+# TwoTabDJ Studio 0.6.0 — manual DJ console + Auto DJ
 
 The normal executable opens a native Windows manual DJ console. Its AUTO DJ button opens the existing automation panel as a second window using the same two Chrome/Edge tabs and browser profile. Closing that panel hides it; closing the main console closes the app-owned browser. The actual YouTube pages remain in normal Chrome/Edge, not embedded webviews. No extension or Developer Mode is required. A compatible installed Chrome or Edge is required.
 
@@ -30,3 +30,17 @@ Windows CI uses synthetic non-musical pulses/noise and simulated ad state. This 
 If no earlier musical/ending transition has started, automation initiates one at video position 150 seconds. This is the YouTube media clock, not time since Start or since preparing the next tab. Existing ad/content readiness guards remain active. A new analysis probe cannot delay the deadline: it is not started within 22 seconds of the ceiling and an in-progress probe restores the cue before it. If the next video is unavailable or showing an ad, the current one continues and the transition is initiated once valid paused content is ready. The fade itself still takes its calculated duration.
 
 Native DJ test: TwoTabDJ.exe --self-test-dj-local <directory>
+
+
+## Adaptive transition planner (0.6.0)
+The main AUTO DJ button and POČNI are disabled until there is exactly one actual audible playing video, a valid loaded paused next video with remaining duration, no advertisement/error/seeking, and an executable plan. Already armed Auto DJ can always be opened/stopped even while the next track is not ready. State is revalidated on Start. Preview readiness is read-only and does not change either player.
+
+Streaming measurements now include recent RMS, averaged bass/mid/high spectral power, spectral flatness, active-sound density, tempo stability, recurring accent periods where evidence exists, and sustained energy boundaries. No verse/chorus labels, lyrics or vocal identity are invented. Equal pulses do not imply a meter; noise and sparse transients are excluded from key labeling. Rhythm/key estimates remain estimates from sampled segments.
+
+The planner combines measured parameters, rather than random effects. It chooses longer compatible harmonic blending; bass exchange; filtering with midrange ducking for dense/incompatible material; filtered beat-synced echo for disparate tempos; a short convolution tail for continuous tonal material without common pulse; a short ramp from actual silence; or direct equal-power fading. Levels are attenuated for substantially louder incoming sampled material. UI reports the actual plan. Incoming cue is preserved. Close tempo sync accounts for the outgoing playback rate.
+
+Automatic effect processing uses real Web Audio shelves, filters, delay/feedback, a generated nonmusical convolution impulse and a peak compressor. The original media output is muted only after live capture is available to prevent double playback. Effects are cleared on completion, cancellation, ads, navigation and manual takeover. If capture processing is unavailable, the controller executes direct volume fading instead of falsely claiming the effect ran.
+
+The 150-second ceiling remains. A confidently observed recurring accent can move the deadline earlier by up to eight seconds; it never postpones it. Missing musical evidence does not stall an otherwise valid switch. A sparse rhythmic tail may be looped once for up to 20 seconds while waiting for unavailable incoming content; no advertisement is looped/skipped. This is a bounded emergency bridge, not guaranteed gapless playback on network/ad failure.
+
+Not implemented: semantic verse/chorus/drop recognition, singing/word/lyric recognition, wordplay matching, stems/vocal isolation, scratching/backspin, professional downbeat/meter classification across all music, whole-song look-ahead, crowd response, or export/recording. The engine is an adaptive rule-based controller, not equivalent to a complete professional DJ suite or a human DJ. Real YouTube sign-in/advertisement testing remains unverified; Windows tests use local calibration audio only.

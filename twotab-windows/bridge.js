@@ -7,6 +7,7 @@
   const video=()=>document.querySelector('video.html5-main-video')||document.querySelector('video');
   const ad=()=>!!document.querySelector('.ad-showing,.ad-interrupting');
   let loopStart=0,loopEnd=0,loopEnabled=false,loopCycles=0;
+  let echoWet=0,reverbWet=0,echoBeat=.5,dryLevel=1;
   let fxWanted=false,fxActive=false,fx=null,eq={low:0,mid:0,high:0,filter:0};
   function dropFx(){
     if(fx){try{source?.disconnect(fx.low);for(const n of Object.values(fx))n.disconnect?.();}catch{}}
@@ -18,11 +19,23 @@
       const low=ctx.createBiquadFilter(),mid=ctx.createBiquadFilter(),high=ctx.createBiquadFilter();
       low.type='lowshelf';low.frequency.value=120;mid.type='peaking';mid.frequency.value=1000;mid.Q.value=1;high.type='highshelf';high.frequency.value=4000;
       const hp=ctx.createBiquadFilter(),lp=ctx.createBiquadFilter(),volume=ctx.createGain(),meter=ctx.createAnalyser();
+      const dry=ctx.createGain(),sum=ctx.createGain(),delay=ctx.createDelay(2),feedback=ctx.createGain(),echo=ctx.createGain(),send=ctx.createGain(),space=ctx.createConvolver(),spaceGain=ctx.createGain(),limiter=ctx.createDynamicsCompressor();
       hp.type='highpass';lp.type='lowpass';hp.Q.value=.707;lp.Q.value=.707;volume.gain.value=0;meter.fftSize=512;
-      source.connect(low);low.connect(mid);mid.connect(high);high.connect(hp);hp.connect(lp);lp.connect(volume);volume.connect(meter);meter.connect(ctx.destination);
-      fx={low,mid,high,hp,lp,volume,meter};
+      feedback.gain.value=.3;echo.gain.value=0;spaceGain.gain.value=0;send.gain.value=0;dry.gain.value=1;
+      limiter.threshold.value=-1;limiter.knee.value=0;limiter.ratio.value=20;limiter.attack.value=.003;limiter.release.value=.1;
+      const impulse=ctx.createBuffer(2,Math.floor(ctx.sampleRate*.9),ctx.sampleRate);let seed=73;
+      for(let ch=0;ch<2;ch++){const data=impulse.getChannelData(ch);for(let i=0;i<data.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;data[i]=(seed/4294967296-.5)*Math.exp(-i/ctx.sampleRate*7);}}
+      space.buffer=impulse;
+      source.connect(low);low.connect(mid);mid.connect(high);high.connect(hp);hp.connect(lp);
+      lp.connect(dry);dry.connect(sum);lp.connect(send);send.connect(delay);delay.connect(feedback);feedback.connect(delay);delay.connect(echo);echo.connect(sum);
+      send.connect(space);space.connect(spaceGain);spaceGain.connect(sum);
+      sum.connect(volume);volume.connect(limiter);limiter.connect(meter);meter.connect(ctx.destination);
+      fx={low,mid,high,hp,lp,volume,meter,dry,sum,delay,feedback,echo,send,space,spaceGain,limiter};
     }
     const t=ctx.currentTime;
+    fx.delay.delayTime.setTargetAtTime(Math.max(.12,Math.min(1,echoBeat)),t,.02);
+    fx.dry.gain.setTargetAtTime(dryLevel,t,.015);fx.send.gain.setTargetAtTime((echoWet>0||reverbWet>0)?dryLevel:0,t,.015);
+    fx.echo.gain.setTargetAtTime(echoWet,t,.02);fx.spaceGain.gain.setTargetAtTime(reverbWet,t,.02);
     fx.low.gain.setTargetAtTime(eq.low,t,.015);fx.mid.gain.setTargetAtTime(eq.mid,t,.015);fx.high.gain.setTargetAtTime(eq.high,t,.015);
     fx.hp.frequency.setTargetAtTime(eq.filter>0?20*Math.pow(100,eq.filter):20,t,.02);
     fx.lp.frequency.setTargetAtTime(eq.filter<0?20000*Math.pow(.015,-eq.filter):20000,t,.02);
@@ -30,7 +43,7 @@
   function manualRate(value,keyLock=true){const v=video();if(v){if(!managed)control(v.muted?0:v.volume);v.preservesPitch=!!keyLock;v.playbackRate=Math.max(.5,Math.min(2,value));}return state();}
 
   function release(){
-    clearTimeout(schedule);scheduled=false;loopEnabled=false;fxWanted=false;dropFx();
+    clearTimeout(schedule);scheduled=false;loopEnabled=false;fxWanted=false;echoWet=reverbWet=0;dryLevel=1;dropFx();
     const v=video();managed=false;
     if(v&&saved){v.volume=saved.volume;v.muted=saved.muted;v.playbackRate=saved.rate;v.preservesPitch=saved.pitch;}
     saved=null;
@@ -81,12 +94,12 @@
     const isAd=ad();
     if(isAd!==wasAd){disconnect();retryAt=0;if(isAd)rhythm=new RhythmAnalyzer();wasAd=isAd;}
     apply();capture(v);const measures=rhythm.result();
-    measures.bpm/=v.playbackRate;measures.beatOrigin*=v.playbackRate;
+    measures.bpm/=v.playbackRate;measures.beatOrigin*=v.playbackRate;measures.accentOrigin*=v.playbackRate;if(measures.boundaryTime>=0)measures.boundaryTime*=v.playbackRate;
     let fxRms=0;if(fxActive&&fx){const data=new Float32Array(512);fx.meter.getFloatTimeDomainData(data);fxRms=Math.sqrt(data.reduce((a,b)=>a+b*b,0)/512);}
     const levels=rhythm.levels;const wave=[];for(let i=Math.max(0,levels.length-600);i<levels.length;i+=4)wave.push(levels[i]);
     return{id,revision,pending,hasVideo:true,title:document.querySelector('h1.ytd-watch-metadata')?.textContent?.trim()||document.title,
       paused:v.paused,ended:v.ended,seeking:v.seeking,time:v.currentTime,duration:Number.isFinite(v.duration)?v.duration:0,ready:v.readyState,
-      ad:ad(),error:v.error?.message||error,volume:managed?gain:v.volume,muted:fxActive?gain===0:v.muted,rate:v.playbackRate,controlled:managed,scheduled,loopStart,loopEnd,loopEnabled,loopCycles,fxWanted,fxActive,fxRms,eq,wave,
+      ad:ad(),error:v.error?.message||error,volume:managed?gain:v.volume,muted:fxActive?gain===0:v.muted,rate:v.playbackRate,controlled:managed,scheduled,loopStart,loopEnd,loopEnabled,loopCycles,fxWanted,fxActive,fxRms,echoWet,reverbWet,dryLevel,eq,wave,
       blockReason:v.readyState===0&&/sign in to confirm you.re not a bot/i.test(document.body?.innerText||'')?'YouTube requires sign-in to confirm you are not a bot':'',
       analysis:!!processor&&ctx?.state==='running',audioError,...measures};
   }
@@ -100,7 +113,15 @@
       if(loopEnabled&&v){if(!managed)control(v.muted?0:v.volume);if(v.currentTime<loopStart||v.currentTime>=loopEnd)v.currentTime=loopStart;}
       return state();
     },
+    mixFx(low,mid,high,filter,echoAmount,spaceAmount,beat,dry=1,on=true){
+      const v=video();eq={low:Math.max(-24,Math.min(12,low)),mid:Math.max(-12,Math.min(12,mid)),high:Math.max(-12,Math.min(12,high)),filter:Math.max(-1,Math.min(1,filter))};
+      echoWet=Math.max(0,Math.min(.5,echoAmount));reverbWet=Math.max(0,Math.min(.4,spaceAmount));echoBeat=Math.max(.12,Math.min(1,beat));dryLevel=Math.max(0,Math.min(1,dry));fxWanted=!!on;
+      if(!on){echoWet=reverbWet=0;dryLevel=1;dropFx();apply();}
+      else if(v){if(!managed)control(v.muted?0:v.volume);capture(v);configureFx();apply();}
+      return state();
+    },
     fx(low,mid,high,filter,on=true){
+      echoWet=reverbWet=0;dryLevel=1;
       const v=video();eq={low:Math.max(-12,Math.min(12,low)),mid:Math.max(-12,Math.min(12,mid)),high:Math.max(-12,Math.min(12,high)),filter:Math.max(-1,Math.min(1,filter))};
       fxWanted=!!on;
       if(!on){dropFx();apply();}

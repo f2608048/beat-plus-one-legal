@@ -8,7 +8,7 @@ permissions:
 jobs:
   build-test:
     runs-on: windows-2022
-    timeout-minutes: 16
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,6 +35,17 @@ jobs:
           Get-Content evidence/dj/dj-result.json -ErrorAction SilentlyContinue
           Get-Content evidence/dj/startup-error.txt -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { throw 'DJ console test failed' }
+      - name: Verify live automatic strategy selection and actual EQ filter echo tails
+        id: mix
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory evidence/mix -Force
+          $out = Join-Path $PWD 'evidence/mix'
+          $p = Start-Process publish/TwoTabDJ.exe -ArgumentList @('--self-test-mix-local', $out) -PassThru
+          if (-not $p.WaitForExit(300000)) { $p.Kill(); throw 'Automatic strategy test timeout' }
+          Get-Content evidence/mix/mix-result.json -ErrorAction SilentlyContinue
+          Get-Content evidence/mix/startup-error.txt -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw 'Automatic strategy test failed' }
       - name: Verify preparation, ads, silent tempo analysis and repeated automatic transitions
         id: local
         shell: pwsh
@@ -62,22 +73,24 @@ jobs:
             evidence/dj/*.json
             evidence/dj/*.txt
             evidence/dj/*.png
+            evidence/mix/*.json
+            evidence/mix/*.txt
           retention-days: 3
       - name: Save Windows candidate
-        if: always() && steps.local.outcome == 'success' && steps.dj.outcome == 'success'
+        if: always() && steps.local.outcome == 'success' && steps.dj.outcome == 'success' && steps.mix.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: TwoTabDJ-0.5.2-preview
+          name: TwoTabDJ-0.6.0-preview
           path: publish/TwoTabDJ.exe
           retention-days: 7
       - name: Publish explicitly labelled preview download
-        if: always() && steps.local.outcome == 'success' && steps.dj.outcome == 'success'
+        if: always() && steps.local.outcome == 'success' && steps.dj.outcome == 'success' && steps.mix.outcome == 'success'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          Copy-Item publish/TwoTabDJ.exe publish/TwoTabDJ-0.5.2.exe
+          Copy-Item publish/TwoTabDJ.exe publish/TwoTabDJ-0.6.0.exe
           $hash = (Get-FileHash publish/TwoTabDJ.exe -Algorithm SHA256).Hash.ToLowerInvariant()
           "SHA256: $hash" | Add-Content twotab-windows/TEST_BUILD_NOTES.md
-          gh release create twotab-dj-0.5.2 publish/TwoTabDJ-0.5.2.exe --target $env:GITHUB_SHA --prerelease --title "TwoTabDJ Studio 0.5.2 — DJ console and Auto DJ" --notes-file twotab-windows/TEST_BUILD_NOTES.md
+          gh release create twotab-dj-0.6.0 publish/TwoTabDJ-0.6.0.exe --target $env:GITHUB_SHA --prerelease --title "TwoTabDJ Studio 0.6.0 — Adaptive Auto DJ and manual console" --notes-file twotab-windows/TEST_BUILD_NOTES.md
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

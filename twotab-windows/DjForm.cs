@@ -60,7 +60,7 @@ public sealed class DjForm : Form
     public string LastAction {get;private set;}="";
     public DjForm()
     {
-        Text="TwoTabDJ Studio — 0.5.2";BackColor=Color.FromArgb(16,20,28);ForeColor=Ink;Font=new Font("Segoe UI",9);
+        Text="TwoTabDJ Studio — 0.6.0";BackColor=Color.FromArgb(16,20,28);ForeColor=Ink;Font=new Font("Segoe UI",9);
         AutoScaleMode=AutoScaleMode.Dpi;MinimumSize=new Size(980,690);
         Size=new Size(Math.Min(1180,Screen.PrimaryScreen!.WorkingArea.Width),Math.Min(800,Screen.PrimaryScreen.WorkingArea.Height));
         StartPosition=FormStartPosition.CenterScreen;
@@ -70,7 +70,7 @@ public sealed class DjForm : Form
         root.RowStyles.Add(new(SizeType.Absolute,55));root.RowStyles.Add(new(SizeType.Percent,100));root.RowStyles.Add(new(SizeType.Absolute,88));root.RowStyles.Add(new(SizeType.Absolute,30));
         var top=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=4};top.ColumnStyles.Add(new(SizeType.Percent,100));foreach(int w in new[]{135,150,110})top.ColumnStyles.Add(new(SizeType.Absolute,w));
         top.Controls.Add(new Label{Text="TwoTabDJ  /  STUDIO",Font=new Font("Segoe UI",20,FontStyle.Bold),Dock=DockStyle.Fill},0,0);
-        Style(AutoButton,"AUTO DJ ↗");AutoButton.Click+=(_,_)=>ShowAuto();top.Controls.Add(AutoButton,1,0);
+        Style(AutoButton,"AUTO DJ ↗");AutoButton.Enabled=false;AutoButton.Click+=(_,_)=>ShowAuto();top.Controls.Add(AutoButton,1,0);
         top.Controls.Add(Button("YouTube prijava",async()=>await Engine.Login()),2,0);
         top.Controls.Add(Button("Uputstvo",()=>{MessageBox.Show("1. Otvori pesme u karticama A i B.\n2. Ručno koristi PLAY, CUE, tempo, petlje i mikser.\n3. Za automatiku otvori AUTO DJ, ostavi jednu pesmu da svira, drugu pauziraj i stisni POČNI.\n\nHOT CUE: prvi klik pamti poziciju, sledeći je pušta. Desni klik nudi izmenu/brisanje. CUE vraća i pauzira.\n\nRučna komanda prekida automatiku. Zatvaranje AUTO DJ prozora je samo sakriva.\n\nTalasi prikazuju poslednji analizirani deo. BPM/tonalitet su procene. YouTube petlje i Sync zavise od baferovanja. Ovaj program ne snima niti preuzima pesme.","TwoTabDJ — uputstvo");return Task.CompletedTask;}),3,0);
         var decks=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1};decks.ColumnStyles.Add(new(SizeType.Percent,50));decks.ColumnStyles.Add(new(SizeType.Percent,50));
@@ -191,9 +191,10 @@ public sealed class DjForm : Form
             var b=Bank(i);for(int k=0;k<4;k++){u.Hot[k].Text=b.Hot[k].HasValue?$"{k+1} · {Time(b.Hot[k]!.Value)}":"HOT "+(k+1);u.Hot[k].ForeColor=b.Hot[k].HasValue?u.Wave.Accent:Ink;}
             u.LoopText.Text=$"{Time(b.In)} — {Time(b.Out)}";u.Loop.BackColor=s.LoopEnabled?Color.FromArgb(23,112,91):Color.FromArgb(36,44,59);
         }
+        bool canArm=Engine.CanArm(out var armReason);AutoButton.Enabled=Engine.Auto||canArm;
         AutoButton.Text=Engine.Auto?"AUTO DJ • ON ↗":"AUTO DJ ↗";
         mixLabel.Text=$"A  ◀    CROSSFADE    ▶  B       Izlaz A {Engine.Decks[0].State.Volume:P0}  /  B {Engine.Decks[1].State.Volume:P0}";
-        status.Text=Engine.Auto?"AUTO DJ radi · "+Engine.Stage+" · najkasnije na 2:30 snimka · ručna komanda preuzima kontrolu":(LastAction.Length>0?LastAction:"RUČNI DJ · biraj pesme u karticama A/B · AUTO DJ otvara poseban prozor");
+        status.Text=Engine.Auto?"AUTO DJ · "+(Engine.Plan?.Name??Engine.Stage)+" · najkasnije na 2:30 snimka · ručna komanda preuzima kontrolu":("AUTO DJ: "+armReason+(LastAction.Length>0?" · "+LastAction:""));
         updating=false;
     }
 }

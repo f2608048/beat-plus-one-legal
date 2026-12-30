@@ -8,15 +8,17 @@ static class Program
     public static readonly string Data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TwoTabDJ");
     public static bool TestMode;
     public static bool DjTest;
+    public static bool MixTest;
     public static bool LocalTest;
     public static bool InteractiveTest;
     public static string TestPath = "";
     [STAThread]
     static void Main(string[] args)
     {
+        MixTest=args.Contains("--self-test-mix-local");
         DjTest = args.Contains("--self-test-dj-local");
         InteractiveTest = args.Contains("--self-test-interactive-local");
-        LocalTest = DjTest || InteractiveTest || args.Contains("--self-test-local");
+        LocalTest = MixTest || DjTest || InteractiveTest || args.Contains("--self-test-local");
         TestMode = LocalTest || args.Contains("--self-test");
         TestPath = TestMode ? Path.GetFullPath(args.Last()) : Path.Combine(Data,"Verification");
         Directory.CreateDirectory(TestPath);

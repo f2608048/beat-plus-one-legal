@@ -17,3 +17,14 @@ assert.equal(steady.lowEnergy,false,'regular spaces between beats are not an ene
 const drop=measure(t=>{let q=t%.5;return (t<26?1:.1)*(q<.055?.45*Math.exp(-q*65)*Math.sin(t*2*Math.PI*1000):0);},30);
 assert.equal(drop.lowEnergy,true,'sustained energy reduction is detected');
 console.log('PASS: multi-beat energy window rejects ordinary beat gaps and detects sustained reduction');
+
+const bass=measure(t=>.1*Math.sin(2*Math.PI*90*t));
+const mid=measure(t=>.1*Math.sin(2*Math.PI*1000*t));
+assert(bass.bassRatio>.95&&mid.midRatio>.95,'spectral bands distinguish isolated calibration tones');
+assert(n.flatness>.35&&n.keyIndex<0,'white noise is not assigned a musical key');
+assert(steady.tempoStability>.95&&steady.accentPeriod===0,'equal pulses have stable tempo but no invented bar accent');
+const accents=measure(t=>{const q=t%.5,beat=Math.floor(t/.5);return q<.055?(beat%4===0?.7:.2)*Math.exp(-q*65)*Math.sin(2*Math.PI*1000*t):0;},24);
+assert.equal(accents.accentPeriod,4,'four-pulse accent cycle detected');
+assert(accents.accentConfidence>.4);
+assert(drop.boundaryTime>=26&&drop.boundaryTime<=30,'energy boundary anchored in sampled time');
+console.log('PASS: spectral bands, noise key rejection, tempo stability, measured accent cycle, energy boundary');
