@@ -58,7 +58,7 @@ public sealed class MixRecorder(DjForm owner)
         if(Active)throw new InvalidOperationException("Snimanje već traje.");
         if(!owner.Engine.Decks.Any(d=>d.State.Analysis&&!d.State.Paused&&!d.State.Ad))throw new InvalidOperationException("Prvo pusti snimak sa dostupnim audio signalom.");
         FilePath=path;wave=new(path,DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());Message="Snimanje master miksa…";Array.Fill(epochs,-1);Array.Fill(dropped,0);
-        timer.Tick-=Tick;timer.Tick+=Tick;timer.Start();await Poll();
+        timer.Tick-=Tick;timer.Tick+=Tick;timer.Start();try{await Poll();}catch{await Stop(false);throw;}
     }
     async void Tick(object? sender,EventArgs e){try{await Poll();}catch(Exception ex){Message=ex.Message;await Stop(false);}}
     async Task Drain(int i,bool restart)

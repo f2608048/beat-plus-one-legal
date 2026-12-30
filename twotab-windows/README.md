@@ -1,4 +1,4 @@
-# TwoTabDJ Studio 0.7.2 — manual DJ console + Auto DJ
+# TwoTabDJ Studio 0.8.0 — manual DJ console + Auto DJ
 
 The normal executable opens a native Windows manual DJ console. Its AUTO DJ button opens the existing automation panel as a second window using the same two Chrome/Edge tabs and browser profile. Closing that panel hides it; closing the main console closes the app-owned browser. The actual YouTube pages remain in normal Chrome/Edge, not embedded webviews. No extension or Developer Mode is required. A compatible installed Chrome or Edge is required.
 
@@ -8,7 +8,7 @@ Waveforms are real recent RMS samples, not a fabricated whole-song overview. Def
 
 A manual playback/mix command disarms automation before applying the manual action. Opening AUTO DJ does not arm it. Explicit POČNI validation applies. There is no fixed elapsed-time or 2:30 ceiling. The normal executable opens in preparation mode. It neither starts a test nor changes play/pause, gain, mute or playback rate before the user presses POČNI. Both videos and advertisements can play freely. Start is accepted only when exactly one usable non-ad video plays with sound and the other is paused on actual content. ZAUSTAVI releases control and keeps the active song playing.
 
-Once armed, selecting a replacement in the inactive tab does not require another Start. Playing or paused advertisements are never marked ready. A new paused content video is silently sampled for up to 14 seconds, then paused and restored to the user's cue. Existing preview measurements can avoid re-sampling. No music file is downloaded or recorded. During passive analysis, captureStream is a read-only copy; the original playback path is not rerouted. Manual EQ is explicitly opt-in. A ScriptProcessor consumes the copy and emits only silence.
+Once armed, selecting a replacement in the inactive tab does not require another Start. Playing or paused advertisements are never marked ready. A new paused content video is silently sampled for up to 14 seconds, then paused and restored to the user's cue. Existing preview measurements can avoid re-sampling. No music file is downloaded. Recording remains off unless explicitly started in AUDIO / MIDI. During passive analysis, captureStream is a read-only copy; the original playback path is not rerouted. Manual EQ is explicitly opt-in. A ScriptProcessor consumes the copy and emits only silence.
 
 The DSP measures an onset envelope, tempo and beat phase, spectral chroma, major/minor key profile and energy. The UI uses approximate values. These are estimates from a sampled segment, not whole-track structure, meter/downbeat recognition or guaranteed DJ-quality beat matching. Speech/noise and inaccessible audio are not assigned a fabricated BPM. If there is no useful rhythm estimate, the program still switches automatically near the end using a short fade. It does not start a transition five seconds after arming or force it after 35 seconds.
 

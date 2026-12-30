@@ -33,7 +33,7 @@ public sealed class MidiInput : NativeWindow,IDisposable
         uint code=midiInOpen(out device,id,Handle,UIntPtr.Zero,0x10000);if(code!=0)throw new IOException("MIDI uređaj nije otvoren ("+code+"). Zatvori drugi program koji ga koristi.");
         code=midiInStart(device);if(code!=0){Close();throw new IOException("MIDI ulaz nije pokrenut ("+code+").");}
     }
-    protected override void WndProc(ref Message m){if(m.Msg is 0x3C3 or 0x3CC&&m.WParam==device&&device!=IntPtr.Zero){var e=MidiEvent.Decode(unchecked((uint)m.LParam.ToInt64()));if(e!=null)Message?.Invoke(e);}base.WndProc(ref m);}
+    protected override void WndProc(ref System.Windows.Forms.Message m){if(m.Msg is 0x3C3 or 0x3CC&&m.WParam==device&&device!=IntPtr.Zero){var e=MidiEvent.Decode(unchecked((uint)m.LParam.ToInt64()));if(e!=null)Message?.Invoke(e);}base.WndProc(ref m);}
     public void Close(){if(device!=IntPtr.Zero){var d=device;device=IntPtr.Zero;midiInStop(d);midiInReset(d);midiInClose(d);}}
     public void Dispose(){Close();if(Handle!=IntPtr.Zero)DestroyHandle();}
 }
