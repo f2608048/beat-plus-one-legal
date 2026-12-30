@@ -22,7 +22,17 @@ Actual YouTube playback did not start in the test environment:
 - txqiwrbYGrs (David After Dentist): the same authentication gate.
 No credentials, cookies, proxies or changes of browser identity were used to bypass the gate.
 No actual YouTube transition completed. Do not describe the application as YouTube-verified.
-An authenticated Windows/YouTube test session is still needed.
+The previous conclusion that merely signing in would finish verification was incomplete.
+
+## Authentication investigation, 30 December 2026
+The user's connected normal Chrome browser already has an active YouTube session. The real non-musical video jNQXAC9IVRw played there and progressed from 0:01 to 0:09 before it was paused through the visible player controls.
+This establishes normal Chrome playback only. The Windows executable was not running in that browser and no automatic transition was tested there.
+Microsoft's documentation explicitly states that Google Authentication is disabled in embedded webviews including WebView2:
+https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/browser-features#google-authentication
+Therefore the current EXE must not be described as repairable simply by signing in. A supported browser/authentication architecture and an end-to-end application test are required.
+No cookies, credentials, tokens, or browser profile data were exported or copied.
+Available browser control operates the user's Chrome tabs, not native Windows applications. The currently available Windows CI environment has no interactive authenticated YouTube session.
+Do not ship the existing candidate as a finished, authenticated YouTube mixer.
 
 ## Build evidence
 Latest build and tests: https://github.com/f2608048/beat-plus-one-legal/actions/runs/52581244809
