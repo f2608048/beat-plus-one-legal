@@ -55,6 +55,12 @@ public sealed class MainForm : Form
     public int OverlapTicks;
     public readonly List<double> CueHistory = [];
     public bool Auto = true;
+    public bool VerificationRunning;
+    public int VerificationStep,VerificationChecks;
+    public string VerificationError="";
+    string verificationSummary="";
+    readonly Button verify=new(){Text="Proveri ponovo",Width=145,Height=38};
+    readonly Button copyResult=new(){Text="Kopiraj rezultat",Width=145,Height=38};
     public bool Busy;
     public string Stage = "idle";
     public string LastFailure = "";
@@ -76,21 +82,23 @@ public sealed class MainForm : Form
 
     public MainForm()
     {
-        Text = "TwoTabDJ — dve YouTube kartice";
-        Width = 1040; Height = 360; MinimumSize = new Size(760,320);
+        Text = "TwoTabDJ — PROVERA YouTube prelaza";
+        Width = 1100; Height = 410; MinimumSize = new Size(840,380);
         BackColor = Color.FromArgb(22,23,29); ForeColor = Color.White;
         Font = new Font("Segoe UI", 10);
         var bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(10), WrapContents = true };
         var name = new Label { Text = "TwoTabDJ", AutoSize = true, Font = new Font("Segoe UI",17,FontStyle.Bold), Margin = new Padding(3,2,20,3) };
         var next = new Button { Text = "Prelaz sada", Width = 125, Height = 38 };
         var cancel = new Button { Text = "Otkaži prelaz", Width = 125, Height = 38 };
-        foreach(var b in new[]{autoButton,next,cancel,login}) { b.BackColor=Color.FromArgb(43,46,57); b.ForeColor=Color.White; b.FlatStyle=FlatStyle.Flat; }
+        foreach(var b in new[]{autoButton,next,cancel,login,verify,copyResult}) { b.BackColor=Color.FromArgb(43,46,57); b.ForeColor=Color.White; b.FlatStyle=FlatStyle.Flat; }
         autoButton.Click += (_,_) => { Auto=!Auto; armedAt=0; autoButton.Text=Auto?"AUTO UKLJUČEN":"AUTO ISKLJUČEN"; };
         next.Click += async (_,_) => { if (Stage=="idle" && Active>=0 && Ready(1-Active,true)) await StartTransition(true); };
         cancel.Click += async (_,_) => { Auto=false; autoButton.Text="AUTO ISKLJUČEN"; if(Stage!="idle") await Abort("Prelaz otkazan"); };
         mode.Items.AddRange(["Kad pripremim sledeću", "Pred kraj trenutne"]); mode.SelectedIndex=0;
         login.Click+=async(_,_)=>await Login();
-        bar.Controls.AddRange([name,autoButton,next,cancel,login,mode,new Label{Text="Prelaz (s)",AutoSize=true,Margin=new Padding(10,9,2,0)},seconds]);
+        verify.Click+=async(_,_)=>{if(!VerificationRunning)await RunVerification();};
+        copyResult.Click+=(_,_)=>{if(verificationSummary.Length>0){Clipboard.SetText(verificationSummary);MessageBox.Show("Rezultat je kopiran. Možeš ga nalepiti u razgovor.","TwoTabDJ");}};
+        bar.Controls.AddRange([name,verify,copyResult,login,autoButton,next,cancel,mode,new Label{Text="Prelaz (s)",AutoSize=true,Margin=new Padding(10,9,2,0)},seconds]);
         var split = new TableLayoutPanel { Dock=DockStyle.Fill, ColumnCount=2, RowCount=1, Padding=new Padding(8) };
         split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50)); split.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
         for(int i=0;i<2;i++)
@@ -134,7 +142,18 @@ public sealed class MainForm : Form
             Host=new BrowserHost(profile);await Host.Start();
             await BindPages();
             readyOnce=true;timer.Start();
-            if(Program.TestMode)await SelfTest.Run(this);
+            if(Program.TestMode&&!Program.InteractiveTest)await SelfTest.Run(this);
+            else
+            {
+                bool passed=await RunVerification();
+                if(Program.InteractiveTest)
+                {
+                    bool ui=verify.Enabled&&copyResult.Enabled&&!VerificationRunning&&Auto==passed&&verificationSummary.Length>0;
+                    File.WriteAllText(Path.Combine(Program.TestPath,"interactive-result.json"),JsonSerializer.Serialize(new{passed,ui,VerificationChecks,verificationSummary}));
+                    if(Host!=null)await Host.DisposeAsync();
+                    Environment.Exit(passed&&ui?0:1);
+                }
+            }
         }
         catch(Exception e)
         {
@@ -168,11 +187,43 @@ public sealed class MainForm : Form
             else
             {
                 await Host.FinishLogin();await ResumeControl();
-                login.Text="YouTube prijava";Auto=true;autoButton.Text="AUTO UKLJUČEN";
+                login.Text="YouTube prijava";
+                await RunVerification();
             }
         }
         catch(Exception e){status.Text=e.Message;}
         finally{login.Enabled=true;}
+    }
+    public async Task<bool> RunVerification()
+    {
+        if(VerificationRunning||Host==null||Host.LoginMode)return false;
+        VerificationRunning=true;verificationSummary="";VerificationError="";VerificationStep=1;VerificationChecks=0;
+        foreach(Control c in Controls)if(c!=status)c.Enabled=false;
+        bool passed=false;
+        try
+        {
+            await SuspendControl();
+            Auto=false;Active=-1;Stage="idle";Completed=0;OverlapTicks=0;LastFailure="";CueHistory.Clear();Evidence.Clear();
+            foreach(var d in Decks){d.AudioTicks=0;d.Consumed="";d.PauseSince=0;}
+            await ResumeControl();
+            passed=await SelfTest.Run(this,true);
+        }
+        catch(Exception ex){VerificationError=ex.Message;}
+        finally
+        {
+            VerificationRunning=false;
+            foreach(Control c in Controls)c.Enabled=true;
+            Auto=passed;autoButton.Text=Auto?"AUTO UKLJUČEN":"AUTO ISKLJUČEN";
+            var reason=VerificationError.Contains("AUTHENTICATION REQUIRED") ? "YouTube traži prijavu. Klikni „YouTube prijava“, prijavi se, pa „Nastavi posle prijave“." : "Provera nije prošla. Klikni „Kopiraj rezultat“ i pošalji rezultat u razgovor.";
+            verificationSummary="TwoTabDJ 0.3.1 — "+(passed?"PROVERA USPEŠNA":"PROVERA NIJE PROŠLA")+"\r\n"+
+                "Provere: "+VerificationChecks+"; prelazi: "+Completed+"; pregledač: "+Host.Version+"\r\n"+
+                (passed?"Automatski prelazi u obe strane, pauzirane početne tačke i preklapanje zvuka su potvrđeni.":reason)+
+                (VerificationError.Length>0?"\r\nDetalj: "+VerificationError.Split('\n')[0]:"");
+            File.WriteAllText(Path.Combine(Program.TestPath,"rezultat.txt"),verificationSummary);
+            status.Text=passed?"PROVERA USPEŠNA — možeš da biraš svoje snimke u karticama A i B.":reason;
+            if(!Program.TestMode)MessageBox.Show(passed?"YouTube provera je prošla.\nOba automatska prelaza su potvrđena.\nSada možeš da biraš svoje snimke u karticama A i B.":reason,"TwoTabDJ — rezultat provere",MessageBoxButtons.OK,passed?MessageBoxIcon.Information:MessageBoxIcon.Warning);
+        }
+        return passed;
     }
     public async Task SuspendControl()
     {
@@ -283,6 +334,7 @@ public sealed class MainForm : Form
             d.Label.Text=$"{(i==0?"A":"B")}  ·  {label}  ·  {d.State.Title}";
             d.Label.BackColor=i==Active?Color.FromArgb(16,100,70):Color.FromArgb(37,40,49);
         }
+        if(VerificationRunning){status.Text=$"AUTOMATSKA PROVERA — korak {VerificationStep}. Test koristi govorni snimak. Sačekaj rezultat; ne menjaj kartice tokom provere.";return;}
         if(Decks.Any(d=>d.State.BlockReason.Length>0))status.Text="YouTube zahteva prijavu. Klikni „YouTube prijava“ u ovom prozoru.";
         else if(Stage!="idle")status.Text=Stage=="starting"?"Pokrećem sledeću — čekam reprodukciju…":"Prelaz je u toku…";
         else if(Active<0)status.Text="Pusti prvi video. U drugoj kartici pronađi sledeći, namesti početak i pauziraj.";

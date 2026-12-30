@@ -10,6 +10,7 @@ static class SelfTest
     static MainForm? current;
     static async Task Wait(Func<bool> predicate,int seconds,string description)
     {
+        if(current!=null)current.VerificationStep=checks.Count+1;
         var limit=MainForm.Now+seconds*1000;
         while(MainForm.Now<limit)
         {
@@ -22,12 +23,12 @@ static class SelfTest
     {
         if(!condition)throw new Exception("FAIL: "+description);checks.Add(description);
     }
-    public static async Task Run(MainForm f)
+    public static async Task<bool> Run(MainForm f,bool interactive=false)
     {
         string result="FAIL",error="";int code=1;TestServer? server=null;
         try
         {
-            current=f;
+            checks.Clear();current=f;
             f.Auto=false;
             string url="https://www.youtube.com/watch?v=txqiwrbYGrs";
             if(Program.LocalTest)
@@ -115,18 +116,25 @@ static class SelfTest
                 try
                 {
                     await f.Command(i,"pause()");
+                    if(interactive)continue;
                     await f.Decks[i].Page!.Screenshot(Path.Combine(Program.TestPath,$"youtube-{i}.png"));
                     var text=await f.Script(i,"JSON.stringify({url:location.href,text:document.body?.innerText?.slice(0,16000),media:window.__twoTabDJ?.state(),network:document.querySelector('video')?.networkState,source:document.querySelector('video')?.currentSrc,resources:performance.getEntriesByType('resource').map(x=>({name:x.name,duration:x.duration,bytes:x.transferSize}))})");
                     File.WriteAllText(Path.Combine(Program.TestPath,$"page-{i}.json"),text);
                 }catch(Exception e){File.WriteAllText(Path.Combine(Program.TestPath,$"capture-error-{i}.txt"),e.Message);}
             }
-            try{using var image=new Bitmap(f.Width,f.Height);using(var g=Graphics.FromImage(image))g.CopyFromScreen(f.Location,Point.Empty,image.Size);image.Save(Path.Combine(Program.TestPath,"program.png"),ImageFormat.Png);}catch{}
+            if(!interactive)try{using var image=new Bitmap(f.Width,f.Height);using(var g=Graphics.FromImage(image))g.CopyFromScreen(f.Location,Point.Empty,image.Size);image.Save(Path.Combine(Program.TestPath,"program.png"),ImageFormat.Png);}catch{}
             File.WriteAllText(Path.Combine(Program.TestPath,"result.json"),JsonSerializer.Serialize(new{result,scope=Program.LocalTest?"LOCAL WINDOWS CONTROLLER ONLY":"REAL YOUTUBE",error,checks,completed=f.Completed,controllerFailure=f.LastFailure,os=Environment.OSVersion.ToString(),runtime=f.Host?.Version},new JsonSerializerOptions{WriteIndented=true}));
             File.WriteAllText(Path.Combine(Program.TestPath,"transition-evidence.json"),JsonSerializer.Serialize(f.Evidence));
             server?.Dispose();
-            if(f.Host!=null)try{await f.Host.DisposeAsync();}catch{}
-            Environment.Exit(code);
+            if(!interactive)
+            {
+                if(f.Host!=null)try{await f.Host.DisposeAsync();}catch{}
+                Environment.Exit(code);
+            }
         }
+        f.VerificationError=error;
+        f.VerificationChecks=checks.Count;
+        return code==0;
     }
     static void CreateNoise(string path)
     {

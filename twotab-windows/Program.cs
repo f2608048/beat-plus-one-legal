@@ -8,13 +8,15 @@ static class Program
     public static readonly string Data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TwoTabDJ");
     public static bool TestMode;
     public static bool LocalTest;
+    public static bool InteractiveTest;
     public static string TestPath = "";
     [STAThread]
     static void Main(string[] args)
     {
-        LocalTest = args.Contains("--self-test-local");
+        InteractiveTest = args.Contains("--self-test-interactive-local");
+        LocalTest = InteractiveTest || args.Contains("--self-test-local");
         TestMode = LocalTest || args.Contains("--self-test");
-        TestPath = TestMode ? Path.GetFullPath(args.Last()) : Data;
+        TestPath = TestMode ? Path.GetFullPath(args.Last()) : Path.Combine(Data,"Verification");
         Directory.CreateDirectory(TestPath);
         Directory.CreateDirectory(Data);
         using var instance = new Mutex(true, TestMode ? "TwoTabDJ.Test." + Environment.ProcessId : "Local\\TwoTabDJ", out bool first);

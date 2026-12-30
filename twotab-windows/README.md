@@ -1,4 +1,10 @@
-# TwoTabDJ 0.3.0 — Windows / normal Chrome or Edge
+# Diagnostic delivery authorized by the user
+
+The default startup now runs an interactive YouTube crossfade check, displays the result and keeps the application open. The user explicitly approved this diagnostic EXE on 30 December 2026 after the CI YouTube authentication gate prevented final verification. It is a prerelease, not a fully verified final mixer. No user results, cookies or credentials are uploaded. The copy-result action occurs only on an explicit click.
+
+`--self-test-interactive-local <directory>` exercises this same automatic-start/result UI with real Chrome and local calibration signals in Windows CI. `--self-test <directory>` remains a separate anonymous actual YouTube check.
+
+# TwoTabDJ 0.3.1 — Windows / normal Chrome or Edge
 
 This version replaces WebView2 with a regular installed Chrome (or Edge) browser. The executable creates an isolated, persistent TwoTabDJ browser profile and opens exactly two managed tabs. It does not attach to the user's existing browser profile, copy cookies, install extensions, or require Developer Mode.
 

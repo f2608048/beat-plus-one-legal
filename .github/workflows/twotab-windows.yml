@@ -4,13 +4,15 @@ on:
     branches: [twotab-dj-windows-build]
     paths: ['.github/workflows/twotab-windows.yml', 'twotab-windows/**']
 permissions:
-  contents: read
+  contents: write
 jobs:
   build-test:
     runs-on: windows-2022
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Prepare audio service
         shell: pwsh
         run: Start-Service Audiosrv
@@ -26,12 +28,15 @@ jobs:
         run: |
           New-Item -ItemType Directory evidence/local -Force
           $out = Join-Path $PWD 'evidence/local'
-          $p = Start-Process publish/TwoTabDJ.exe -ArgumentList @('--self-test-local', $out) -PassThru
+          $p = Start-Process publish/TwoTabDJ.exe -ArgumentList @('--self-test-interactive-local', $out) -PassThru
           if (-not $p.WaitForExit(240000)) { $p.Kill(); throw 'Local controller test timeout' }
           Get-Content evidence/local/result.json -ErrorAction SilentlyContinue
+          Get-Content evidence/local/interactive-result.json -ErrorAction SilentlyContinue
           Get-Content evidence/local/startup-error.txt -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { throw 'Local Chrome controller test failed' }
       - name: Verify actual YouTube playback and crossfades
+        id: youtube
+        continue-on-error: true
         shell: pwsh
         run: |
           $out = Join-Path $PWD 'evidence'
@@ -57,6 +62,17 @@ jobs:
         if: always() && steps.local.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: TwoTabDJ-0.3.0-candidate
+          name: TwoTabDJ-0.3.1-diagnostic
           path: publish/TwoTabDJ.exe
           retention-days: 7
+      - name: Publish explicitly labelled diagnostic download
+        if: always() && steps.local.outcome == 'success'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Copy-Item publish/TwoTabDJ.exe publish/TwoTabDJ-Provera.exe
+          $hash = (Get-FileHash publish/TwoTabDJ-Provera.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "SHA256: $hash" | Add-Content twotab-windows/TEST_BUILD_NOTES.md
+          gh release create twotab-dj-provera-0.3.1 publish/TwoTabDJ-Provera.exe --target $env:GITHUB_SHA --prerelease --title "TwoTabDJ 0.3.1 — automatska provera na tvom Windows-u" --notes-file twotab-windows/TEST_BUILD_NOTES.md
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
