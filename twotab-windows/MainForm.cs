@@ -105,7 +105,7 @@ public sealed class MainForm : Form
 
     public MainForm()
     {
-        Text = "TwoTabDJ — 0.4.4";
+        Text = "TwoTabDJ — 0.4.5";
         Width = 1100; Height = 410; MinimumSize = new Size(840,380);
         BackColor = Color.FromArgb(22,23,29); ForeColor = Color.White;
         Font = new Font("Segoe UI", 10);
@@ -120,7 +120,7 @@ public sealed class MainForm : Form
         login.Click+=async(_,_)=>await Login();
         verify.Click+=async(_,_)=>{if(!VerificationRunning)await RunVerification();};
         copyResult.Click+=(_,_)=>{
-            var snapshot=$"TwoTabDJ 0.4.4 | AUTO={Auto} | stanje={Stage} | aktivna={Active} | prelazi={Completed} | {Host?.Version}\r\n"+
+            var snapshot=$"TwoTabDJ 0.4.5 | AUTO={Auto} | stanje={Stage} | aktivna={Active} | prelazi={Completed} | {Host?.Version}\r\n"+
                 string.Join("\r\n",Decks.Select((d,i)=>$"{(i==0?"A":"B")}: pauza={d.State.Paused}, reklama={d.State.Ad}, vreme={d.State.Time:0.0}/{d.State.Duration:0.0}, BPM={d.State.Bpm:0.0}, analiza={d.State.SampleSeconds:0.0}s, zvuk={d.State.Volume:0.00}, spremna={Ready(i)}"))+"\r\n"+LastFailure;
             Clipboard.SetText(snapshot+(verificationSummary.Length>0?"\r\n"+verificationSummary:""));MessageBox.Show("Stanje je kopirano. Možeš ga nalepiti u razgovor.","TwoTabDJ");
         };
@@ -242,7 +242,7 @@ public sealed class MainForm : Form
             foreach(Control c in Controls)c.Enabled=true;
             await StopCore("");
             var reason=VerificationError.Contains("AUTHENTICATION REQUIRED") ? "YouTube traži prijavu. Klikni „YouTube prijava“, prijavi se, pa „Nastavi posle prijave“." : "Provera nije prošla. Klikni „Kopiraj rezultat“ i pošalji rezultat u razgovor.";
-            verificationSummary="TwoTabDJ 0.4.4 — "+(passed?"PROVERA USPEŠNA":"PROVERA NIJE PROŠLA")+"\r\n"+
+            verificationSummary="TwoTabDJ 0.4.5 — "+(passed?"PROVERA USPEŠNA":"PROVERA NIJE PROŠLA")+"\r\n"+
                 "Provere: "+VerificationChecks+"; prelazi: "+Completed+"; pregledač: "+Host.Version+"\r\n"+
                 (passed?"Automatski prelazi u obe strane, pauzirane početne tačke i preklapanje zvuka su potvrđeni.":reason)+
                 (VerificationError.Length>0?"\r\nDetalj: "+VerificationError.Split('\n')[0]:"");

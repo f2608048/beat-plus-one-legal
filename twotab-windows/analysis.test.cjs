@@ -11,3 +11,9 @@ const silence=measure(()=>0);assert.equal(silence.bpm,0);assert.equal(silence.ke
 const chord=measure(t=>[261.625565,329.627557,391.995436].reduce((s,f)=>s+.06*Math.sin(2*Math.PI*f*t),0));
 console.log('isolated major triad',chord.key,chord.keyConfidence);assert.equal(chord.keyIndex,0);assert.equal(chord.keyMinor,false);
 console.log('PASS: five pulse tempos, noise/silence rejection, isolated triad spectral classification');
+
+const steady=measure(t=>{let q=t%.5;return q<.055?.45*Math.exp(-q*65)*Math.sin(t*2*Math.PI*1000):0;},24);
+assert.equal(steady.lowEnergy,false,'regular spaces between beats are not an energy break');
+const drop=measure(t=>{let q=t%.5;return (t<26?1:.1)*(q<.055?.45*Math.exp(-q*65)*Math.sin(t*2*Math.PI*1000):0);},30);
+assert.equal(drop.lowEnergy,true,'sustained energy reduction is detected');
+console.log('PASS: multi-beat energy window rejects ordinary beat gaps and detects sustained reduction');

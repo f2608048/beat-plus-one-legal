@@ -29,6 +29,8 @@ static class SelfTest
             {
                 var dir=Path.Combine(Program.TestPath,"fixtures");Directory.CreateDirectory(dir);CreateCalibration(Path.Combine(dir,"test.wav"));
                 File.WriteAllText(Path.Combine(dir,"watch.html"),"<!doctype html><meta charset='utf-8'><title>TwoTabDJ calibration</title><body><h1>Local calibration pulses — not YouTube</h1><video controls preload='auto' src='test.wav'></video></body>");
+                CreateNoise(Path.Combine(dir,"noise.wav"));
+                File.WriteAllText(Path.Combine(dir,"noise.html"),"<!doctype html><meta charset='utf-8'><title>No-beat calibration</title><video controls preload='auto' src='noise.wav'></video>");
                 server=new TestServer(dir);url=server.Url;
             }
             for(int i=0;i<2;i++)
@@ -71,6 +73,7 @@ static class SelfTest
             await Wait(()=>f.Completed==1,160,"Automatic A to B transition without pressing transition-now");
             await Task.Delay(400);
             Assert(f.Auto&&f.Active==1,"Automation remains armed after first transition");
+            if(Program.LocalTest)Assert(f.Decks[0].State.Time>=26,"Musical timing waits for sustained energy reduction, not an ordinary gap between beats");
             Assert(f.Decks[0].State.Paused&&f.Decks[0].State.Volume<.01,"Outgoing video is paused and silent");
             Assert(f.CueHistory.Count==1&&Math.Abs(f.CueHistory[0]-2)<.15,"Transition preserves the prepared cue");
             Assert(f.OverlapTicks>1,"Actual browser audio overlaps during the fade");
@@ -104,6 +107,20 @@ static class SelfTest
             await f.StopAutomation();
             await Task.Delay(350);
             Assert(!f.Auto&&!f.Decks[0].State.Paused&&f.Decks.All(d=>!d.State.Controlled),"Stop releases control without stopping the active song");
+            if(Program.LocalTest)
+            {
+                string noiseUrl=url.Replace("watch.html?v=local-test","noise.html?v=noise");
+                for(int i=0;i<2;i++)
+                {
+                    int n=i;await f.Decks[n].Page!.Navigate(noiseUrl);await f.Decks[n].Page!.Focus();
+                    await Wait(()=>f.Decks[n].State.Id=="noise"&&f.Decks[n].State.Usable,20,"No-beat fixture loaded "+n);
+                    await f.Command(n,"pause()");
+                }
+                await f.Command(0,"seek(8)");await f.Command(1,"seek(1)");await f.Command(0,"play()");
+                await Wait(()=>!f.Decks[0].State.Paused&&f.Decks[1].State.Paused&&!f.Decks[1].State.Seeking,10,"No-beat pair prepared");
+                Assert(await f.StartAutomation(),"Start works without a tempo estimate");
+                await Wait(()=>f.Completed==3,15,"Automatic ending transition works without rhythm data and without transition-now");
+            }
             passed=true;
         }
         catch(Exception e){error=e.ToString();}
@@ -126,6 +143,13 @@ static class SelfTest
         f.VerificationError=error;f.VerificationChecks=checks.Count;
         if(!interactive){if(f.Host!=null)await f.Host.DisposeAsync();Environment.Exit(passed?0:1);}
         return passed;
+    }
+    static void CreateNoise(string path)
+    {
+        const int sr=44100,count=sr*12;using var w=new BinaryWriter(File.Create(path));
+        w.Write(System.Text.Encoding.ASCII.GetBytes("RIFF"));w.Write(36+count*2);w.Write(System.Text.Encoding.ASCII.GetBytes("WAVEfmt "));
+        w.Write(16);w.Write((short)1);w.Write((short)1);w.Write(sr);w.Write(sr*2);w.Write((short)2);w.Write((short)16);w.Write(System.Text.Encoding.ASCII.GetBytes("data"));w.Write(count*2);
+        var r=new Random(18);for(int i=0;i<count;i++)w.Write((short)r.Next(-1500,1501));
     }
     static void CreateCalibration(string path)
     {

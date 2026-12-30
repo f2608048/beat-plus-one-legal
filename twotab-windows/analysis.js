@@ -12,14 +12,15 @@ class RhythmAnalyzer {
       const x=data[i];this.ring[this.ringPos]=x;this.ringPos=(this.ringPos+1)%8192;this.total++;this.sum+=x*x;this.hopCount++;
       if(this.hopCount>=hop){
         const rms=Math.sqrt(this.sum/this.hopCount);this.sum=0;this.hopCount=0;
-        this.rms=rms;this.average=this.average?this.average*.992+rms*.008:rms;
+        this.rms=rms;this.average=this.levels.length<400?(this.average*this.levels.length+rms)/(this.levels.length+1):this.average*.9996+rms*.0004;
         this.levels.push(rms);this.times.push(base+i/sr);
         if(this.levels.length>3000){this.levels.shift();this.times.shift();}
       }
     }
     this.seconds=this.total/sr;
-    const tail=this.levels.slice(-40);const recent=tail.reduce((a,b)=>a+b,0)/Math.max(1,tail.length);
-    this.lowEnergy=this.average>.001&&recent<this.average*.48;
+    const windowFrames=Math.round((this.bpm>0?Math.max(1.5,Math.min(4,240/this.bpm)):2)*100);
+    const tail=this.levels.slice(-windowFrames);const recent=tail.reduce((a,b)=>a+b,0)/Math.max(1,tail.length);
+    this.lowEnergy=this.seconds>=8&&this.average>.001&&recent<this.average*.48;
     if(this.seconds-this.lastSpectrum>=.5&&this.total>=8192){this.spectrum(sr);this.lastSpectrum=this.seconds;}
     if(this.seconds-this.lastEstimate>=1){this.tempo();this.detectKey();this.lastEstimate=this.seconds;}
   }
