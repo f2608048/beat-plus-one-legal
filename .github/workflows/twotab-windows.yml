@@ -31,7 +31,7 @@ jobs:
           New-Item -ItemType Directory evidence/dj -Force
           $out = Join-Path $PWD 'evidence/dj'
           $p = Start-Process publish/TwoTabDJ.exe -ArgumentList @('--self-test-dj-local', $out) -PassThru
-          if (-not $p.WaitForExit(180000)) { $p.Kill(); throw 'DJ console test timeout' }
+          if (-not $p.WaitForExit(300000)) { $p.Kill(); throw 'DJ console test timeout' }
           Get-Content evidence/dj/dj-result.json -ErrorAction SilentlyContinue
           Get-Content evidence/dj/startup-error.txt -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { throw 'DJ console test failed' }

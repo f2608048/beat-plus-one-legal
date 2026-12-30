@@ -66,7 +66,7 @@ public sealed class BrowserHost : IAsyncDisposable
         using(var listener=new TcpListener(IPAddress.Loopback,0)) { listener.Start();Port=((IPEndPoint)listener.LocalEndpoint).Port; }
         process=Launch(true);
         string? ws=null;
-        var until=Environment.TickCount64+25000;
+        var until=Environment.TickCount64+90000;
         while(Environment.TickCount64<until)
         {
             try
