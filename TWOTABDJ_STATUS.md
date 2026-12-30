@@ -1,35 +1,37 @@
-# TwoTabDJ Studio adaptive Auto DJ — 30 December 2026
+# TwoTabDJ Studio 0.7.2 — verified release
 
-## Scope and honesty boundary
-The user requests automatic analysis of both YouTube tabs, automatic selection of the best combined DJ transition, preserved manual console and separate Auto DJ with explicit POČNI and max media position 2:30. They additionally require AUTO DJ to be disabled until a valid transition is available. They want a complete professional DJ product. This release implements a tested rule-based adaptive controller; it does NOT meet full professional-suite/human-DJ equivalence. Do not represent unimplemented semantic/vocal/stem/wordplay/scratch features as completed.
+## User scope
+Study ten leading DJ tools and integrate useful capabilities while retaining two YouTube tabs, manual console, separate Auto DJ and explicit POČNI. User explicitly removed the 2:30 limit. User wants a world-leading complete suite; do not claim that scope has been fulfilled or assert professional/human-DJ equivalence.
 
-## What changed
-Both AUTO DJ (main console) and POČNI (Auto panel) are disabled until one audible usable real video plays and the other is loaded, paused, not seeking, has over three seconds remaining and neither is an ad/error. Readiness is revalidated on Start. The status explains missing conditions. Opening/stopping already active Auto remains possible regardless of incoming readiness. Passive preparation never mutates playback.
+## Implemented
+- Removed the 150-second cutoff from all runtime scheduling. Timing uses a fresh sustained energy drop after the opening or an ending window accounting for playback rate and complete fade. Only measured accent cycles affect ending alignment.
+- Ranks executable transition combinations, with reasons and conservative fallback; preserves bass/EQ/filter/echo/reverb combinations from 0.6.1.
+- Performans panel: eight persistent hot cues, migration of old four-slot banks; optional measured-grid cue/loop quantization; +/-4 and +/-16 beat jumps; 16/32-beat loops; independent echo/reverb controls; output peak meters; readable control feedback.
+- Corrected panel row stretching and quantization label clipping after screenshot inspection.
+- Native tempo is retained through playback-rate changes while a new measurement window is collected. Tempo confidence and beat-phase confidence are separate. Quantization and phase correction require measured phase evidence.
+- Transient smoothing and phase-supported octave correction address every-second-pulse locking after browser pitch preservation. Unit tests include fractional-rate alternating and time-jittered pulses.
+- Test signala launches isolated local calibration with a separate browser profile, preserving the user's prepared tabs.
+- Existing two actual Chrome/Edge tabs, preparation, ads/readiness guards, POČNI, manual console, cue restoration, auto continuation, ending behavior and bounded sparse-tail loop retained.
 
-Measured features: BPM and phase, stability, key/chroma estimates, bass/mid/high spectral power, flatness, recent RMS, active-sound density, recurring accent period with confidence, sustained energy reduction. Noise and sparse percussion do not get an invented key. Equal pulses do not get an invented accent cycle. These are sampled signal measurements, not verse/chorus/vocal/lyric recognition or full-track look-ahead.
-
-The planner combines rather than randomizes parameters. Supported choices: long compatible harmonic blend; short rhythmic blend; bass exchange, optionally with filtering/mid attenuation; filter/EQ for dense or harmonically conflicting segments; filtered echo for disparate tempos; short convolution reverb tail for continuous tonal material without shared pulse; a short click-free ramp out of actual silence; direct volume fade when signal processing is unavailable. Incoming sampled loudness can be attenuated. Chosen plan/name appears in the UI. Incoming cue remains the user's chosen position. Long fades are bounded by remaining incoming duration.
-
-Actual signal processing: shelves and filters, delay with feedback, generated nonmusical convolution impulse, compressor peak control. Original media audio is muted only after live capture is available, avoiding duplicate output. Playback continues while effect paths warm up briefly. Completion, ads, abort, navigation and manual takeover clear effects. Failure to obtain audio processing falls back to real volume fading; no fake effect-success label.
-
-Deadline is 150 seconds on outgoing media clock, not time since Start. A measured accent cycle can move it up to eight seconds earlier, never later. Ads/unready incoming content still block switching; a hard guarantee of uninterrupted audio is impossible when the next stream is unavailable. An outgoing sparse bass-dominant rhythmic tail may loop once for up to 20 seconds while the next track is being prepared, then exit automatically for the valid next track. It is not a generic vocal loop.
-
-## Remaining unimplemented / unverified
-No stem separation, singing/word recognition, wordplay, semantic phrase/verse/chorus/drop understanding, guaranteed arbitrary-meter/downbeat detection, full-track look-ahead, scratching/backspin, crowd response, isolated headphone output, recording/export, or universally best human-DJ transitions. No real YouTube music/ad/auth verification on this exact release; earlier anonymous CI testing hit Google's sign-in gate. Do not retry that gate, copy cookies/profiles or bypass sign-in. Tests use local nonmusical generated calibration pulses/noise and simulated ad state, through real Chrome and native Windows controls.
+## Review
+Official documentation for rekordbox, Serato DJ Pro, VirtualDJ, Traktor Pro, djay Pro, Mixxx, DJUCED, Engine DJ Desktop, DJ.Studio and Ableton Live reviewed. Mapping and explicit omissions in twotab-windows/FEATURE_REVIEW.md. No hands-on comparative test of all ten is claimed. Proprietary code/models are not copied.
 
 ## Verified release
-Version: 0.6.1, unsigned preview, published as GitHub prerelease.
-Download: https://github.com/f2608048/beat-plus-one-legal/releases/download/twotab-dj-0.6.1/TwoTabDJ-0.6.1.exe
-Source: 8a073c9973c1dfa2a5c5a842f94c288b91f15d04
-Build/test run: https://github.com/f2608048/beat-plus-one-legal/actions/runs/52769851260
-Binary size: 51,750,516 bytes
-SHA256: da2723ace6ec65adcbe5de362d775bd41dc9e23dcc8cdbdb5304b6fd65b81358
-Downloaded Actions executable hash and size match published release asset digest and size.
+Source: 786a850cf58e46c8079f4a923df38df1da2a067f
+Run: https://github.com/f2608048/beat-plus-one-legal/actions/runs/52784120835
+Job: 163380308188
+All workflow steps succeeded, including publication. Direct download:
+https://github.com/f2608048/beat-plus-one-legal/releases/download/twotab-dj-0.7.2/TwoTabDJ-0.7.2.exe
+Size: 51,761,612 bytes
+SHA256: aaaf04a0bae99e30c582d7c2b97f9d33de3ef963496d0bf08e10f4e9f4b2f0d2
+Downloaded Actions binary size/hash match the published release asset's size/digest. Release is public, prerelease=true, draft=false, target source matches above.
 
-Native DJ suite: PASS, 66 checks. Adaptive mix/effect/loop suite: PASS, 73 checks. Existing automatic-controller regression: PASS, 58 checks and six completed transitions. Across mix and regression suites ten automatic transitions completed. Some planner assertions repeat across suites; the combined count is not a count of unique scenarios. DSP unit suite passed. Interactive Windows verification: passed=true, ui=true. Native console screenshot inspected; both decks, transport, cue/loop/EQ controls and mixer are visible.
+Windows suites: manual PASS 86 checks; automatic strategy/effects/bridge PASS 82 checks; Auto regression PASS 57 checks, six transitions; interactive passed=true/ui=true. Combined ten completed automatic transitions across mix and Auto suites. Combined 225 assertions include repeated planner cases; they are not 225 independent end-to-end scenarios. DSP unit tests passed including jittered fractional-rate pulses. Fresh native 120 BPM estimates after a sustained 1.04 speed change measured about 119.7–119.8 BPM, with distinct beat-phase confidence. Screenshots of the actual native main console and Performans panel inspected; clipped quantization text and oversized effect rows corrected.
 
-Actual adaptive plans exercised with generated nonmusical signals in Chrome: bass exchange, filter, echo, and short bridge handover. Direct audio output checks confirmed echo and convolution tails. Readiness checks covered both-playing, both-paused, ads and valid prepared pairs. The sparse-tail emergency loop actually repeated and exited automatically for the next prepared stream. Earlier regression covers the 150-second deadline and advertisement-state guards. All workflow steps succeeded.
+Evidence artifact: 18253728932; binary artifact: 18255970020. Durable JSON reports saved under verification/twotab-0.7.2-*.json. These prove local calibration behavior, not real YouTube music/ad/sign-in operation.
 
-Evidence artifact: 18248482710 (short retention). Binary artifact: 18249336159 (short retention). Durable JSON reports: verification/twotab-0.6.1-manual.json, verification/twotab-0.6.1-mix.json, verification/twotab-0.6.1-auto.json. Release remains the durable binary download.
+## Prior checks and failures
+0.7.0 and 0.7.1 passed all three Windows suites (85 manual, 81 mix, 57 Auto; ten automatic transitions combined). 0.7.1 published successfully. Subsequent repeated testing caught intermittent half-tempo loss after a sustained 1.04 speed change; 0.7.2 corrects it and includes strengthened diagnostics/tests. Never present old successful runs as proof of the final binary.
 
-These local calibration results do not establish real YouTube playback, ads or sign-in reliability. Full professional DJ-suite parity remains unimplemented as detailed above.
+## Limitations
+Only local nonmusical calibration, actual Chrome transport/audio graphs, native Windows controls and simulated ad states are exercised. No protected music fetched. Real YouTube music/ads/sign-in and the user's physical Windows 10 laptop remain unverified. No stems, semantic verse/chorus/vocal/wordplay model, scratching/DVS, MIDI hardware, isolated headphone routing, full-track waveform/look-ahead, whole-playlist arrangement or recording/export. Binary remains unsigned preview. Not the best DJ application or a complete professional-suite replacement.
