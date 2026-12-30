@@ -42,6 +42,8 @@ static class FileSelfTest
         catch(Exception e){error=e.ToString();}
         finally
         {
+            for(int i=0;i<2;i++)try{File.WriteAllText(Path.Combine(Program.TestPath,$"file-page-{i}.json"),await f.Script(i,"JSON.stringify({url:location.href,html:document.documentElement.outerHTML,media:window.__twoTabDJ?.state(),local:window.localAudio?.status()})"));await f.Decks[i].Page!.Screenshot(Path.Combine(Program.TestPath,$"file-page-{i}.png"));}catch{}
+            File.WriteAllText(Path.Combine(Program.TestPath,"file-native.json"),JsonSerializer.Serialize(f.Decks.Select(d=>d.State)));
             File.WriteAllText(Path.Combine(Program.TestPath,"file-result.json"),JsonSerializer.Serialize(new{result=error.Length==0?"PASS":"FAIL",error,checks,scope="Local calibration files, generated spoken test voice/noise, real Spleeter inference and AudioWorklet reverse PCM. No protected music downloaded. No claim of all-song stem quality or YouTube full-track access."},new JsonSerializerOptions{WriteIndented=true}));
             try{await f.Shutdown();}catch{}Environment.Exit(error.Length==0?0:1);
         }

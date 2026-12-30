@@ -28,6 +28,7 @@ public sealed class LocalMediaServer : IDisposable
             timeout.CancelAfter(TimeSpan.FromMinutes(10));var s=client.GetStream();var request=(await Line(s,timeout.Token)).Split(' ');if(request.Length<2)return;
             var headers=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);string line;
             while((line=await Line(s,timeout.Token)).Length>0){int k=line.IndexOf(':');if(k>0)headers[line[..k]]=line[(k+1)..].Trim();if(headers.Count>64)return;}
+            if(Program.FileTest)File.AppendAllText(Path.Combine(Program.TestPath,"local-requests.txt"),request[0]+" "+request[1]+" HOST "+headers.GetValueOrDefault("Host")+"\n");
             string route=request[1].Split('?')[0];if(!route.StartsWith("/"+Token+"/")||headers.GetValueOrDefault("Host")!=new Uri(Origin).Authority){await Reply(s,404,[]);return;}
             route=route[(Token.Length+2)..];
             if(request[0]=="POST"&&route.StartsWith("input/")&&headers.GetValueOrDefault("Origin")==Origin)
@@ -47,7 +48,7 @@ public sealed class LocalMediaServer : IDisposable
             string head=$"HTTP/1.1 {(partial?"206 Partial Content":"200 OK")}\r\nContent-Type: {type}\r\nContent-Length: {end-start+1}\r\nAccept-Ranges: bytes\r\nCache-Control: no-store\r\nConnection: close\r\n"+(partial?$"Content-Range: bytes {start}-{end}/{input.Length}\r\n":"")+"\r\n";
             await s.WriteAsync(Encoding.ASCII.GetBytes(head),timeout.Token);input.Position=start;var chunk=new byte[65536];long remaining=end-start+1;while(remaining>0){int n=await input.ReadAsync(chunk.AsMemory(0,(int)Math.Min(remaining,chunk.Length)),timeout.Token);if(n==0)break;await s.WriteAsync(chunk.AsMemory(0,n),timeout.Token);remaining-=n;}
         }
-        catch(Exception e) when(e is IOException or OperationCanceledException or SocketException or ObjectDisposedException){}
+        catch(Exception e){if(Program.FileTest)try{File.AppendAllText(Path.Combine(Program.TestPath,"local-server-error.txt"),e.ToString()+"\n");}catch{}}
     }
     static async Task Reply(Stream stream,int status,byte[] bytes,string type="text/plain"){await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {status} OK\r\nContent-Type: {type}\r\nContent-Length: {bytes.Length}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"));await stream.WriteAsync(bytes);}
     public void Dispose(){stop.Cancel();listener.Stop();}
