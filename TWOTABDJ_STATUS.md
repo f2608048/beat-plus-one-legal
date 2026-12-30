@@ -1,31 +1,35 @@
-# TwoTabDJ Studio — current status, 30 December 2026
+# TwoTabDJ Studio adaptive Auto DJ — 30 December 2026
 
-## Product and current source
-The user's latest scope adds a normal manual DJ console as the main program, with the previous Auto DJ panel opening as an additional window. Same two real Chrome/Edge tabs and persistent app-owned profile; no extension or Developer Mode. Main branch and hosted legal pages remain untouched. Source is on twotab-dj-windows-build.
+## Scope and honesty boundary
+The user requests automatic analysis of both YouTube tabs, automatic selection of the best combined DJ transition, preserved manual console and separate Auto DJ with explicit POČNI and max media position 2:30. They additionally require AUTO DJ to be disabled until a valid transition is available. They want a complete professional DJ product. This release implements a tested rule-based adaptive controller; it does NOT meet full professional-suite/human-DJ equivalence. Do not represent unimplemented semantic/vocal/stem/wordplay/scratch features as completed.
 
-Latest delivered preview: **0.5.2**, built from **7e9e5c556b5e37ffb9a1a7b8a7500757bca8750d**.
-Direct download: https://github.com/f2608048/beat-plus-one-legal/releases/download/twotab-dj-0.5.2/TwoTabDJ-0.5.2.exe
-Release: https://github.com/f2608048/beat-plus-one-legal/releases/tag/twotab-dj-0.5.2
-Size: 51,735,089 bytes. SHA256: 4ffb5a71fff93acc1d0388f43d6d7ce6f70734c4fcf6c1fc19f3dd7d75cab075
-The exact Windows Actions executable was downloaded and hashed locally; it matches the release asset digest and size. Self-contained win-x64, no separate .NET installation or administrator installation. Requires normal installed Chrome or Edge. Close the earlier app version before opening this EXE.
+## What changed
+Both AUTO DJ (main console) and POČNI (Auto panel) are disabled until one audible usable real video plays and the other is loaded, paused, not seeking, has over three seconds remaining and neither is an ad/error. Readiness is revalidated on Start. The status explains missing conditions. Opening/stopping already active Auto remains possible regardless of incoming readiness. Passive preparation never mutates playback.
 
-Run: https://github.com/f2608048/beat-plus-one-legal/actions/runs/52757940972
-42 manual DJ checks + 58 Auto DJ checks = **100 passed**, six automatic transitions, interactive result UI passed. Windows desktop screenshot was inspected: EQ reset label now visible, rows correctly constrained. Browser first-start connection allows up to 90 seconds on slow machines, independently of the 2:30 transition deadline.
-Evidence artifact: 18244820066 (three-day retention); binary artifact: 18242374821 (seven-day retention). Release asset persists independently. Result JSON files are preserved in this branch under verification/.
+Measured features: BPM and phase, stability, key/chroma estimates, bass/mid/high spectral power, flatness, recent RMS, active-sound density, recurring accent period with confidence, sustained energy reduction. Noise and sparse percussion do not get an invented key. Equal pulses do not get an invented accent cycle. These are sampled signal measurements, not verse/chorus/vocal/lyric recognition or full-track look-ahead.
 
+The planner combines rather than randomizes parameters. Supported choices: long compatible harmonic blend; short rhythmic blend; bass exchange, optionally with filtering/mid attenuation; filter/EQ for dense or harmonically conflicting segments; filtered echo for disparate tempos; short convolution reverb tail for continuous tonal material without shared pulse; a short click-free ramp out of actual silence; direct volume fade when signal processing is unavailable. Incoming sampled loudness can be attenuated. Chosen plan/name appears in the UI. Incoming cue remains the user's chosen position. Long fades are bounded by remaining incoming duration.
 
-## Manual DJ console
-Play/pause and seek; saved CUE; four hot cues per video ID with context-menu replace/delete; IN/OUT loops, four/eight beat loops and halve/double duration; playback rate 50–200% with independent pitch-lock; measured tempo SYNC; channel and master level, equal-power crossfader; low/mid/high EQ and filter. Waveform shows actual recent signal RMS. Cue metadata persists locally; no audio is recorded/downloaded. Default output is the current Windows audio device. The optional headphone-routing question was unanswered; isolated headphone monitoring is not implemented.
+Actual signal processing: shelves and filters, delay with feedback, generated nonmusical convolution impulse, compressor peak control. Original media audio is muted only after live capture is available, avoiding duplicate output. Playback continues while effect paths warm up briefly. Completion, ads, abort, navigation and manual takeover clear effects. Failure to obtain audio processing falls back to real volume fading; no fake effect-success label.
 
-Explicit EQ creates a filtered captureStream output and mutes original video playback to avoid duplication. Filter output has been measured with nonmusical white noise. Bypass restores original sound. Passive analysis does not reroute or alter original playback. A manual playback/mix command disarms Auto before applying the requested operation. A pitch-lock toggle does not reset playback tempo. Manual cues can override an in-progress seek.
+Deadline is 150 seconds on outgoing media clock, not time since Start. A measured accent cycle can move it up to eight seconds earlier, never later. Ads/unready incoming content still block switching; a hard guarantee of uninterrupted audio is impossible when the next stream is unavailable. An outgoing sparse bass-dominant rhythmic tail may loop once for up to 20 seconds while the next track is being prepared, then exit automatically for the valid next track. It is not a generic vocal loop.
 
-## Existing Auto DJ preserved
-Startup is passive preparation, without automatic diagnostics or changes to play/pause, gain, mute or rate. Both tabs/ads can play while preparing. AUTO DJ opens the existing panel but does not arm it. Closing this panel only hides it, preserving playback and automation. Closing the main console closes the app-owned controlled browser.
-POČNI requires exactly one usable audible real video playing and the other actual content paused. A rejected Start leaves preparation untouched. Prepare/pause replacement content on the inactive tab; Auto stays armed without another Start. Ads never count as prepared songs. The previous video may end while a late next track is still being prepared; Auto then resumes on valid paused content. Long ads/network failure can still cause a gap.
-Auto measures tempo/beat phase, chroma/key and sustained energy changes. It may silently sample incoming content for up to 14 seconds, then restores the prepared cue. Transitions prefer a sustained energy drop or ending, with beat-based fade length and harmony-informed duration when available. Close BPMs may be matched within 6%, with bounded muted phase adjustments. No music is fetched by tests or bundled.
-If no earlier transition starts, Auto initiates a fade at media position 2:30 (150 seconds), provided the next actual content is ready. This is not elapsed time since Start. Probing cannot delay the deadline. If the next item is an ad/unready, it waits for valid paused content; the fade itself takes its normal calculated duration.
+## Remaining unimplemented / unverified
+No stem separation, singing/word recognition, wordplay, semantic phrase/verse/chorus/drop understanding, guaranteed arbitrary-meter/downbeat detection, full-track look-ahead, scratching/backspin, crowd response, isolated headphone output, recording/export, or universally best human-DJ transitions. No real YouTube music/ad/auth verification on this exact release; earlier anonymous CI testing hit Google's sign-in gate. Do not retry that gate, copy cookies/profiles or bypass sign-in. Tests use local nonmusical generated calibration pulses/noise and simulated ad state, through real Chrome and native Windows controls.
 
-## Verification scope and limits
-The 0.5.2 Windows Server 2022 / Chrome 159 run passed 100 checks (42 manual + 58 Auto), six automated transitions, interactive result UI, and DSP unit tests. It uses real native buttons and real Chrome playback, but only local nonmusical pulse/noise fixtures and simulated ad DOM state. It does not certify real YouTube music, ads, Google sign-in, physical speaker timing or this user's Windows 10 laptop.
-No professional whole-track/downbeat/meter analysis, sample-seamless loops, stems, recording/export or isolated headphones are claimed. BPM/key are estimates from sampled segments. SYNC matches measured effective tempo, not guaranteed beat phase. Browser loops may buffer. The EXE is unsigned and Windows may show a reputation warning.
-Earlier anonymous real YouTube tests hit the sign-in-to-confirm-not-a-bot gate. Do not repeatedly retry or bypass it, export cookies, copy the user's browser profile, use proxies/UA disguise, or present local tests as real YouTube end-to-end validation. Login switches the app's own profile to normal Chrome without debugging/control flags and returns to preparation mode afterward. Auth pages are never inspected.
+## Verified release
+Version: 0.6.1, unsigned preview, published as GitHub prerelease.
+Download: https://github.com/f2608048/beat-plus-one-legal/releases/download/twotab-dj-0.6.1/TwoTabDJ-0.6.1.exe
+Source: 8a073c9973c1dfa2a5c5a842f94c288b91f15d04
+Build/test run: https://github.com/f2608048/beat-plus-one-legal/actions/runs/52769851260
+Binary size: 51,750,516 bytes
+SHA256: da2723ace6ec65adcbe5de362d775bd41dc9e23dcc8cdbdb5304b6fd65b81358
+Downloaded Actions executable hash and size match published release asset digest and size.
+
+Native DJ suite: PASS, 66 checks. Adaptive mix/effect/loop suite: PASS, 73 checks. Existing automatic-controller regression: PASS, 58 checks and six completed transitions. Across mix and regression suites ten automatic transitions completed. Some planner assertions repeat across suites; the combined count is not a count of unique scenarios. DSP unit suite passed. Interactive Windows verification: passed=true, ui=true. Native console screenshot inspected; both decks, transport, cue/loop/EQ controls and mixer are visible.
+
+Actual adaptive plans exercised with generated nonmusical signals in Chrome: bass exchange, filter, echo, and short bridge handover. Direct audio output checks confirmed echo and convolution tails. Readiness checks covered both-playing, both-paused, ads and valid prepared pairs. The sparse-tail emergency loop actually repeated and exited automatically for the next prepared stream. Earlier regression covers the 150-second deadline and advertisement-state guards. All workflow steps succeeded.
+
+Evidence artifact: 18248482710 (short retention). Binary artifact: 18249336159 (short retention). Durable JSON reports: verification/twotab-0.6.1-manual.json, verification/twotab-0.6.1-mix.json, verification/twotab-0.6.1-auto.json. Release remains the durable binary download.
+
+These local calibration results do not establish real YouTube playback, ads or sign-in reliability. Full professional DJ-suite parity remains unimplemented as detailed above.
