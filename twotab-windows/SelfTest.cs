@@ -74,6 +74,11 @@ static class SelfTest
             Assert(f.Decks[0].State.Paused&&f.Decks[0].State.Volume<.01,"Outgoing video is paused and silent");
             Assert(f.CueHistory.Count==1&&Math.Abs(f.CueHistory[0]-2)<.15,"Transition preserves the prepared cue");
             Assert(f.OverlapTicks>1,"Actual browser audio overlaps during the fade");
+            if(Program.LocalTest)
+            {
+                var phase=f.CalibrationPhaseErrors.OrderBy(x=>x).ToArray();
+                Assert(phase.Length>0&&phase[phase.Length/2]<35,"Measured calibration beat alignment is within 35 ms during overlap");
+            }
             Assert(!f.Ready(0),"Consumed video does not automatically return");
             int epoch=f.Decks[0].Epoch;
             await f.Decks[0].Page!.Navigate(url+"&replacement=1");await f.Decks[0].Page!.Focus();
@@ -114,7 +119,7 @@ static class SelfTest
                     File.WriteAllText(Path.Combine(Program.TestPath,$"page-{i}.json"),await f.Script(i,"JSON.stringify({url:location.href,media:window.__twoTabDJ?.state()})"));
                 }
             }catch{}
-            File.WriteAllText(Path.Combine(Program.TestPath,"result.json"),JsonSerializer.Serialize(new{result=passed?"PASS":"FAIL",scope=Program.LocalTest?"LOCAL WINDOWS CONTROLLER":"REAL YOUTUBE",error,checks,completed=f.Completed,os=Environment.OSVersion.ToString(),runtime=f.Host?.Version},new JsonSerializerOptions{WriteIndented=true}));
+            File.WriteAllText(Path.Combine(Program.TestPath,"result.json"),JsonSerializer.Serialize(new{result=passed?"PASS":"FAIL",scope=Program.LocalTest?"LOCAL WINDOWS CONTROLLER":"REAL YOUTUBE",error,checks,completed=f.Completed,calibrationPhaseErrorsMs=f.CalibrationPhaseErrors,os=Environment.OSVersion.ToString(),runtime=f.Host?.Version},new JsonSerializerOptions{WriteIndented=true}));
             File.WriteAllText(Path.Combine(Program.TestPath,"transition-evidence.json"),JsonSerializer.Serialize(f.Evidence));
             server?.Dispose();
         }

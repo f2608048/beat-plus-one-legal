@@ -95,6 +95,8 @@ public sealed class MainForm : Form
     double syncRate=1;
     MediaState? syncA,syncB;
     public double PhaseErrorMs;
+    double previousPhaseError,previousNudge;
+    public readonly List<double> CalibrationPhaseErrors=[];
     string activeKey="", planText="";
     bool readyOnce, closing;
     public BrowserHost? Host;
@@ -103,7 +105,7 @@ public sealed class MainForm : Form
 
     public MainForm()
     {
-        Text = "TwoTabDJ — 0.4.3";
+        Text = "TwoTabDJ — 0.4.4";
         Width = 1100; Height = 410; MinimumSize = new Size(840,380);
         BackColor = Color.FromArgb(22,23,29); ForeColor = Color.White;
         Font = new Font("Segoe UI", 10);
@@ -118,7 +120,7 @@ public sealed class MainForm : Form
         login.Click+=async(_,_)=>await Login();
         verify.Click+=async(_,_)=>{if(!VerificationRunning)await RunVerification();};
         copyResult.Click+=(_,_)=>{
-            var snapshot=$"TwoTabDJ 0.4.3 | AUTO={Auto} | stanje={Stage} | aktivna={Active} | prelazi={Completed} | {Host?.Version}\r\n"+
+            var snapshot=$"TwoTabDJ 0.4.4 | AUTO={Auto} | stanje={Stage} | aktivna={Active} | prelazi={Completed} | {Host?.Version}\r\n"+
                 string.Join("\r\n",Decks.Select((d,i)=>$"{(i==0?"A":"B")}: pauza={d.State.Paused}, reklama={d.State.Ad}, vreme={d.State.Time:0.0}/{d.State.Duration:0.0}, BPM={d.State.Bpm:0.0}, analiza={d.State.SampleSeconds:0.0}s, zvuk={d.State.Volume:0.00}, spremna={Ready(i)}"))+"\r\n"+LastFailure;
             Clipboard.SetText(snapshot+(verificationSummary.Length>0?"\r\n"+verificationSummary:""));MessageBox.Show("Stanje je kopirano. Možeš ga nalepiti u razgovor.","TwoTabDJ");
         };
@@ -228,7 +230,7 @@ public sealed class MainForm : Form
         try
         {
             await SuspendControl();
-            Auto=false;Active=-1;Stage="idle";Completed=0;OverlapTicks=0;LastFailure="";CueHistory.Clear();Evidence.Clear();
+            Auto=false;Active=-1;Stage="idle";Completed=0;OverlapTicks=0;LastFailure="";CueHistory.Clear();Evidence.Clear();CalibrationPhaseErrors.Clear();
             foreach(var d in Decks){d.AudioTicks=0;d.Consumed="";d.PauseSince=0;}
             await ResumeControl();
             passed=await SelfTest.Run(this,true);
@@ -240,7 +242,7 @@ public sealed class MainForm : Form
             foreach(Control c in Controls)c.Enabled=true;
             await StopCore("");
             var reason=VerificationError.Contains("AUTHENTICATION REQUIRED") ? "YouTube traži prijavu. Klikni „YouTube prijava“, prijavi se, pa „Nastavi posle prijave“." : "Provera nije prošla. Klikni „Kopiraj rezultat“ i pošalji rezultat u razgovor.";
-            verificationSummary="TwoTabDJ 0.4.3 — "+(passed?"PROVERA USPEŠNA":"PROVERA NIJE PROŠLA")+"\r\n"+
+            verificationSummary="TwoTabDJ 0.4.4 — "+(passed?"PROVERA USPEŠNA":"PROVERA NIJE PROŠLA")+"\r\n"+
                 "Provere: "+VerificationChecks+"; prelazi: "+Completed+"; pregledač: "+Host.Version+"\r\n"+
                 (passed?"Automatski prelazi u obe strane, pauzirane početne tačke i preklapanje zvuka su potvrđeni.":reason)+
                 (VerificationError.Length>0?"\r\nDetalj: "+VerificationError.Split('\n')[0]:"");
@@ -360,6 +362,8 @@ public sealed class MainForm : Form
             }
             DrawStatus();
             if(Stage=="fading"&&Decks.All(d=>d.State.Audible&&d.State.Volume>.03&&d.State.Volume<outputGain*.97))OverlapTicks++;
+            if(Program.LocalTest&&Stage=="fading"&&Decks.All(d=>!d.State.Seeking&&!d.State.Paused))
+                CalibrationPhaseErrors.Add(Math.Abs(Mod(Decks[0].State.Time-Decks[1].State.Time+.25,.5)-.25)*1000);
             if(Program.TestMode&&Now-lastEvidence>350)
             {
                 lastEvidence=Now;Evidence.Add(new{ms=Now,Auto,active=Active,Stage,Completed,PhaseErrorMs,decks=Decks.Select(d=>new{d.State.Id,d.State.Time,d.State.Paused,d.State.Volume,d.State.Muted,d.State.Ad,d.State.Bpm,d.State.Key,d.State.SampleSeconds}).ToArray()});
@@ -428,7 +432,7 @@ public sealed class MainForm : Form
         var a=Decks[Active].State;var b=Decks[incoming].Profile??Decks[incoming].State;
         fadeSeconds=Math.Min(ChooseFade(a,b),Math.Max(.5,a.Duration-a.Time-.4));
         double rate=MatchRate(a,b),delay=0;
-        syncA=a;syncB=b;syncRate=rate;syncCorrections=0;PhaseErrorMs=0;
+        syncA=a;syncB=b;syncRate=rate;syncCorrections=0;PhaseErrorMs=0;previousPhaseError=previousNudge=0;
         if(a.Bpm>0&&b.Bpm>0&&a.BpmConfidence>=.4&&b.BpmConfidence>=.4&&Math.Abs(a.Bpm/b.Bpm-1)<=.06)
         {
             double p=60/a.Bpm;delay=Mod(a.BeatOrigin-a.Time,p)-Mod(b.BeatOrigin-cue,60/b.Bpm)/rate;
@@ -458,7 +462,12 @@ public sealed class MainForm : Form
                     double error=Mod(phaseA-phaseB+p/2,p)-p/2;PhaseErrorMs=error*1000;
                     if(Math.Abs(error)>.02&&syncCorrections<3)
                     {
-                        syncCorrections++;await Command(incoming,$"nudge({Number(error*syncRate)})");return;
+                        double seekDelay=syncCorrections>0?Mod(error-previousPhaseError+previousNudge/syncRate+p/2,p)-p/2:0;
+                        seekDelay=Math.Clamp(seekDelay,0,.15);
+                        double correction=Math.Clamp((error+seekDelay)*syncRate,-.25,.25);
+                        correction=Math.Max(correction,cue-b.State.Time);
+                        previousPhaseError=error;previousNudge=correction;syncCorrections++;
+                        await Command(incoming,$"nudge({Number(correction)})");return;
                     }
                 }
                 phaseAt=Now;Stage="fading";
