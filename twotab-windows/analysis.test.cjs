@@ -28,3 +28,12 @@ assert.equal(accents.accentPeriod,4,'four-pulse accent cycle detected');
 assert(accents.accentConfidence>.4);
 assert(drop.boundaryTime>=26&&drop.boundaryTime<=30,'energy boundary anchored in sampled time');
 console.log('PASS: spectral bands, noise key rejection, tempo stability, measured accent cycle, energy boundary');
+
+{
+  const a=new (require("./analysis.js"))();a.bpm=120;a.bpmConfidence=.9;a.beatOrigin=.2;a.tempoHistory=[120,120,120];a.tempoStability=.99;
+  a.rebaseRate(1,1.04);
+  if(Math.abs(a.bpm/1.04-120)>1e-8||Math.abs(a.beatOrigin*1.04-.2)>1e-8)throw Error('Rate change must retain native measured tempo and phase');
+  if(a.levels.length||a.accentPeriod||a.boundaryTime>=0)throw Error('Rate change must not retain stale timing history');
+  a.rebaseRate(1.04,1);if(Math.abs(a.bpm-120)>1e-8)throw Error('Rate rebase round trip');
+  console.log('PASS: native measured tempo and phase survive playback-rate changes while fresh analysis restarts');
+}

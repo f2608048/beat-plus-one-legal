@@ -56,7 +56,7 @@ public sealed class PerformanceForm : Form
         for(int k=0;k<2;k++)
         {
             var slider=k==0?echo[i]:space[i];slider.Minimum=0;slider.Maximum=k==0?50:40;slider.TickStyle=TickStyle.None;slider.AutoSize=false;
-            slider.Scroll+=async(_,_)=>{if(!updating)await Act(()=>owner.PerformanceFx(i,echo[i].Value/100d,space[i].Value/100d));};
+            slider.Scroll+=async(_,_)=>{if(!updating){double e=echo[i].Value/100d,r=space[i].Value/100d;await Act(()=>owner.PerformanceFx(i,e,r));}};
             p.Controls.Add(Row(new Label{Text=k==0?"ECHO · po ritmu":"REVERB",TextAlign=ContentAlignment.MiddleLeft},slider,Button("RESET FX",()=>owner.ResetFx(i))),0,8+k);
         }
         return p;

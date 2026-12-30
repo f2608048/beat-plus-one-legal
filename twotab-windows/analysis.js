@@ -9,6 +9,15 @@ class RhythmAnalyzer {
     this.tonalActivity=0;this.boundaryTime=-1;this.lastBoundary=-100;this.wasLow=false;
     this.seconds=0;this.bpm=0;this.bpmConfidence=0;this.beatOrigin=0;this.key='';this.keyIndex=-1;this.keyMinor=false;this.keyConfidence=0;this.rms=0;this.average=0;this.lowEnergy=false;
   }
+  rebaseRate(oldRate,newRate){
+    // Playback-speed changes do not change the track's native tempo. Retain the
+    // measured estimate during the new eight-second analysis window, not a made-up BPM.
+    const factor=newRate/oldRate;
+    this.bpm*=factor;this.beatOrigin/=factor;
+    this.tempoHistory=this.tempoHistory.map(x=>x*factor);
+    this.levels=[];this.times=[];this.accentPeriod=0;this.accentConfidence=0;
+    this.boundaryTime=-1;this.wasLow=false;
+  }
   process(data,sr,endTime){
     const hop=Math.round(sr/100),base=endTime-data.length/sr;
     for(let i=0;i<data.length;i++){

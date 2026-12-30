@@ -40,7 +40,8 @@
     fx.hp.frequency.setTargetAtTime(eq.filter>0?20*Math.pow(100,eq.filter):20,t,.02);
     fx.lp.frequency.setTargetAtTime(eq.filter<0?20000*Math.pow(.015,-eq.filter):20000,t,.02);
   }
-  function manualRate(value,keyLock=true){const v=video();if(v){if(!managed)control(v.muted?0:v.volume);v.preservesPitch=!!keyLock;v.playbackRate=Math.max(.5,Math.min(2,value));}return state();}
+  function rebaseRate(rate){if(Math.abs(lastRate-rate)>.0001){rhythm.rebaseRate(lastRate,rate);lastRate=rate;lastMediaTime=-1;}}
+  function manualRate(value,keyLock=true){const v=video();if(v){if(!managed)control(v.muted?0:v.volume);v.preservesPitch=!!keyLock;v.playbackRate=Math.max(.5,Math.min(2,value));rebaseRate(v.playbackRate);}return state();}
 
   function release(){
     clearTimeout(schedule);scheduled=false;loopEnabled=false;fxWanted=false;echoWet=reverbWet=0;dryLevel=1;dropFx();
@@ -81,7 +82,7 @@
         if(v.paused||v.seeking||v.readyState<3||ad())return;
         const t=v.currentTime;
         if(lastMediaTime>=0&&(t<lastMediaTime-.15||t-lastMediaTime>.6)){rhythm.levels=[];rhythm.times=[];rhythm.bpm=0;rhythm.bpmConfidence=0;}
-        if(Math.abs(lastRate-v.playbackRate)>.0001){rhythm.levels=[];rhythm.times=[];rhythm.bpm=0;rhythm.bpmConfidence=0;lastRate=v.playbackRate;}
+        rebaseRate(v.playbackRate);
         lastMediaTime=t;const samples=e.inputBuffer.getChannelData(0);lastPeak=0;for(const x of samples)lastPeak=Math.max(lastPeak,Math.abs(x));rhythm.process(samples,e.inputBuffer.sampleRate,t/v.playbackRate);
       };
       source.connect(processor);processor.connect(ctx.destination);configureFx();ctx.resume().catch(e=>audioError=e.message);audioError='';
@@ -133,7 +134,7 @@
     play(){error='';video()?.play().catch(e=>error=e.message);return state();},
     seek(t){const v=video();if(v)v.currentTime=t;return state();},
     nudge(delta){const v=video();if(v&&managed&&gain===0&&!ad())v.currentTime=Math.max(cueFloor,v.currentTime+Math.max(-.25,Math.min(.25,delta)));return state();},
-    rate(value){const v=video();if(v&&managed){v.preservesPitch=true;v.playbackRate=Math.max(.94,Math.min(1.06,value));}return state();},
+    rate(value){const v=video();if(v&&managed){v.preservesPitch=true;v.playbackRate=Math.max(.94,Math.min(1.06,value));rebaseRate(v.playbackRate);}return state();},
     playAfter(delay){clearTimeout(schedule);cueFloor=video()?.currentTime||0;scheduled=true;schedule=setTimeout(()=>{scheduled=false;video()?.play().catch(e=>error=e.message);},Math.max(0,Math.min(3000,delay)));return state();}
   };
   document.addEventListener('yt-navigate-start',()=>{pending=true;});

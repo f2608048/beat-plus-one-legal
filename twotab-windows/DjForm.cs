@@ -184,7 +184,7 @@ public sealed class DjForm : Form
     public Task ClearHotCue(int i,int slot){Bank(i).Hot[slot]=null;SaveCues();return Task.CompletedTask;}
     public async Task PerformanceFx(int i,double echo,double reverb)
     {
-        RequireContent(i);await Manual();Echo[i]=Math.Clamp(echo,0,.5);Reverb[i]=Math.Clamp(reverb,0,.4);await SendFx(i);
+        RequireContent(i);Echo[i]=Math.Clamp(echo,0,.5);Reverb[i]=Math.Clamp(reverb,0,.4);await Manual();await SendFx(i);
     }
     async Task SendFx(int i)
     {
