@@ -1,6 +1,6 @@
-TwoTabDJ 0.4.0 — probna verzija sa ručnim početkom i automatskim nastavkom.
+TwoTabDJ 0.4.1 — probna verzija sa ručnim početkom i automatskim nastavkom.
 
-1. Preuzmi i otvori TwoTabDJ.exe. Program otvara svoje dve Chrome/Edge kartice i čeka.
+1. Preuzmi i otvori TwoTabDJ-0.4.1.exe. Program otvara svoje dve Chrome/Edge kartice i čeka.
 2. Pripremi snimke, sačekaj reklame, ostavi jednu karticu da svira, a drugu pauziraj na željenom mestu.
 3. Pritisni POČNI jednom. Posle toga biraš i pauziraš nove snimke samo u slobodnoj kartici; automatika ostaje uključena.
 

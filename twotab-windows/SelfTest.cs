@@ -84,6 +84,7 @@ static class SelfTest
                 await Wait(()=>f.Decks[0].State.Ad&&!f.Decks[0].State.Paused,10,"Advertisement may play during preparation of a replacement");
                 await Task.Delay(1200);
                 Assert(f.Auto&&f.Active==1&&f.Completed==1,"Advertisement never triggers an automatic switch");
+                Assert(f.Decks[0].State.SampleSeconds<.2,"Advertisement audio is excluded from song analysis");
                 await f.Command(0,"pause()");await Task.Delay(300);
                 Assert(!f.Ready(0),"A paused advertisement is not a ready song");
                 await f.Script(0,"document.body.classList.remove('ad-showing')");await f.Command(0,"play()");

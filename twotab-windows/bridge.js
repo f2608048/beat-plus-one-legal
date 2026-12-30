@@ -1,7 +1,7 @@
 (() => {
   if(window!==window.top||window.__twoTabDJ||!['www.youtube.com','youtube.com','m.youtube.com','127.0.0.1','localhost'].includes(location.hostname))return;
   const slot='__SLOT__';
-  let managed=false,gain=1,saved=null,pending=false,id='',revision=0,error='',audioError='';
+  let managed=false,gain=1,saved=null,pending=false,id='',revision=0,error='',audioError='',wasAd=false;
   let ctx=null,stream=null,processor=null,source=null,sourceVideo=null,retryAt=0,lastMediaTime=-1;
   let rhythm=new RhythmAnalyzer();let schedule=null;let scheduled=false;
   const video=()=>document.querySelector('video.html5-main-video')||document.querySelector('video');
@@ -29,7 +29,7 @@
   }
   function capture(v){
     if(v.paused||v.readyState<3||ad())return;
-    if(sourceVideo===v&&processor)return;
+    if(sourceVideo===v&&processor&&stream?.getAudioTracks().some(t=>t.readyState==='live'))return;
     if(Date.now()<retryAt)return;retryAt=Date.now()+3000;
     disconnect();
     try{
@@ -51,6 +51,8 @@
     const key=new URL(location.href).searchParams.get('v')||'';
     if(key!==id){release();disconnect();rhythm=new RhythmAnalyzer();id=key;revision++;error='';audioError='';}
     const v=video();if(!v)return{id,revision,pending,hasVideo:false};
+    const isAd=ad();
+    if(isAd!==wasAd){disconnect();retryAt=0;if(isAd)rhythm=new RhythmAnalyzer();wasAd=isAd;}
     apply();capture(v);const measures=rhythm.result();
     return{id,revision,pending,hasVideo:true,title:document.querySelector('h1.ytd-watch-metadata')?.textContent?.trim()||document.title,
       paused:v.paused,ended:v.ended,seeking:v.seeking,time:v.currentTime,duration:Number.isFinite(v.duration)?v.duration:0,ready:v.readyState,
