@@ -12,9 +12,9 @@ static class MixSelfTest
         {
             checks.AddRange(PlannerTests.Run());
             var dir=Path.Combine(Program.TestPath,"fixtures");Directory.CreateDirectory(dir);
-            Pulse(Path.Combine(dir,"bass.wav"),120,90,false);Pulse(Path.Combine(dir,"fast.wav"),150,90,false);Pulse(Path.Combine(dir,"dense.wav"),120,1000,true);
+            Pulse(Path.Combine(dir,"bass.wav"),120,90,false);Pulse(Path.Combine(dir,"fast.wav"),150,90,false);Pulse(Path.Combine(dir,"rise.wav"),123,90,false);Pulse(Path.Combine(dir,"dense.wav"),120,1000,true);
             SelfTest.CreateNoise(Path.Combine(dir,"noise.wav"),60);
-            foreach(var name in new[]{"bass","fast","dense","noise"})File.WriteAllText(Path.Combine(dir,name+".html"),$"<!doctype html><title>Local {name} calibration</title><video preload='auto' controls src='{name}.wav'></video>");
+            foreach(var name in new[]{"bass","fast","rise","dense","noise"})File.WriteAllText(Path.Combine(dir,name+".html"),$"<!doctype html><title>Local {name} calibration</title><video preload='auto' controls src='{name}.wav'></video>");
             server=new TestServer(dir);string origin=server.Url[..server.Url.IndexOf("watch.html")];
             // Verify the actual displayed plan survives polling and is executed at its marked entry.
             for(int i=0;i<2;i++){int n=i;string name=i==0?"bass":"fast";await f.Decks[i].Page!.Navigate(origin+name+".html?v="+name+"&schedule=1");await f.Decks[i].Page!.Focus();await Wait(()=>f.Decks[n].State.Id==name&&f.Decks[n].State.Usable,"Countdown fixture ready "+i);await f.Command(i,"play()");}
@@ -31,9 +31,9 @@ static class MixSelfTest
             int countBefore=f.Completed;await Wait(()=>f.Completed==countBefore+1,"Marked transition executes automatically after media seeks to its exit",20);
             Check(Math.Abs(f.CueHistory.Last()-marked.Entry)<.1,"Executed incoming cue matches the displayed marker");
             Check(f.Scheduled==null&&f.SecondsToTransition==null,"Completed transition clears old countdown and markers");
-            foreach(var scenario in new[]{("bass","bass","bass"),("dense","dense","filter"),("bass","fast","echo")})
+            foreach(var scenario in new[]{("bass","bass","bass"),("dense","dense","filter"),("bass","fast","echo"),("bass","rise","bass")})
             {
-                await f.StopAutomation();
+                await f.StopAutomation();f.Queue.Rise=scenario.Item2=="rise";
                 for(int i=0;i<2;i++){int n=i;string name=i==0?scenario.Item1:scenario.Item2;await f.Decks[i].Page!.Navigate(origin+name+".html?v="+name);await f.Decks[i].Page!.Focus();await Wait(()=>f.Decks[n].State.Id==name&&f.Decks[n].State.Usable,"Scene ready "+name+" "+n);await f.Command(i,"pause()");await f.Command(i,$"seek({(i==0?40:0)})");}
                 await Wait(()=>f.Decks.All(d=>!d.State.Seeking),"Scenario cues settled");
                 await f.Command(0,"play()");await f.Command(1,"play()");
@@ -53,8 +53,14 @@ static class MixSelfTest
                 await Wait(()=>f.Completed==before+1,"Automatic "+scenario.Item3+" transition completes",15);
                 await Wait(()=>f.Decks.All(d=>!d.State.FxActive),"Transition effects are removed after "+scenario.Item3);
                 Check(f.Auto&&f.Active==1&&f.Decks[0].State.Paused,"Auto stays armed after "+scenario.Item3);
+                if(scenario.Item2=="rise")
+                {
+                    double initial=f.Decks[1].State.Rate;await Task.Delay(9000);
+                    Check(initial<1&&f.Decks[1].State.Rate>initial+.005&&f.Decks[1].State.Rate<=1.001,"Energy mode gradually restores the higher native tempo after beat-matched handover");
+                    Check((await f.Script(1,"document.querySelector('video').preservesPitch"))=="true","Gentle tempo rise preserves pitch rather than shifting the song key");
+                }
             }
-            await f.StopAutomation();
+            await f.StopAutomation();f.Queue.Rise=false;
             for(int i=0;i<2;i++){int n=i;await f.Decks[i].Page!.Navigate(origin+"bass.html?v=bass&bridge=1");await f.Decks[i].Page!.Focus();await Wait(()=>f.Decks[n].State.Id=="bass"&&f.Decks[n].State.Usable,"Bridge fixture ready "+i);await f.Command(i,$"seek({(i==0?40:0)})");await f.Command(i,"play()");}
             await Wait(()=>f.Decks.All(d=>d.State.SampleSeconds>=12&&d.State.BpmConfidence>.55&&d.State.TempoStability>.7),"Sparse bass rhythm measured for emergency bridge",20);
             await f.Command(1,"pause()");await f.Command(1,"seek(2)");await Wait(()=>f.CanArm(out _),"Bridge pair ready to arm");Check(await f.StartAutomation(),"Bridge automation explicitly armed");
@@ -73,6 +79,23 @@ static class MixSelfTest
             await f.Command(0,"play()");await f.Command(0,"mixFx(0,0,0,0,0,0.3,0.5,1,true)");await Wait(()=>f.Decks[0].State.FxActive&&f.Decks[0].State.FxRms>.001,"Reverb graph receives signal");await Task.Delay(900);
             await f.Command(0,"pause()");await Task.Delay(120);Check((await f.Script(0,"document.querySelector('video').paused"))=="true"&&double.Parse(await f.Script(0,"window.__twoTabDJ.state().fxRms"),System.Globalization.CultureInfo.InvariantCulture)>.00001,"Convolution reverb produces a measurable tail");
             await f.Command(0,"release()");await Wait(()=>!f.Decks[0].State.FxActive&&f.Decks[0].State.ReverbWet==0,"Release clears all effect state");
+            // Queue transport is verified on local nonmusical pages, not fetched YouTube songs.
+            f.Queue.Tracks.Clear();
+            for(int i=1;i<=4;i++)f.Queue.Tracks.Add(new(){Id="localq0000"+i,Url=origin+"bass.html?v=localq0000"+i,Title="Queue calibration "+i});
+            await f.PrepareQueue();await Wait(()=>f.Queue.Tracks.Take(2).All(t=>t.Status=="SPREMNO")&&f.Decks.All(d=>d.State.Paused),"Queue prepares two real pages without arming playback",20);
+            Check(!f.Auto&&f.Queue.Tracks.All(t=>!t.Played),"Preparation does not mark silent previews as played");
+            await f.Command(0,"play()");await Wait(()=>f.CanArm(out _),"Prepared first queued track can be played normally");
+            Check(await f.StartAutomation(),"Explicit Start arms queued autopilot");int queueBefore=f.Completed;
+            await f.Command(0,"seek(54)");await Wait(()=>f.Completed==queueBefore+1,"Queued pair overlaps and hands over automatically",20);
+            await Wait(()=>f.Decks[0].State.Id=="localq00003"&&f.Decks[0].State.Paused&&f.Queue.Tracks[2].Status=="SPREMNO","Freed tab automatically prepares third queue item",20);
+            Check(f.Queue.Tracks[0].Played&&f.Queue.Tracks[1].Played&&!f.Queue.Tracks[2].Played,"Played and unplayed statuses follow actual transport");
+            await f.StopAutomation();string untouched=f.Decks[0].State.Id;await Task.Delay(700);
+            Check(!f.Auto&&f.Decks[0].State.Id==untouched,"Manual mode leaves queue history intact and performs no navigation");
+            await f.Command(1,"pause()");await f.Command(0,"release()");await f.Command(0,"play()");await Wait(()=>f.CanArm(out _),"Manual handover leaves a resumable pair");
+            Check(await f.StartAutomation(),"One explicit resume uses the actually playing deck");
+            await Wait(()=>f.Decks[1].State.Id=="localq00004"&&f.Decks[1].State.Paused,"Resume prepares next unplayed item instead of replaying the previous song",20);
+            Check(f.Active==0&&f.Auto,"Autopilot resumes on the deck selected manually");
+            await f.StopAutomation();
         }
         catch(Exception ex){error=ex.ToString();}
         finally

@@ -105,8 +105,8 @@ public sealed class DjForm : Form
         cueFile=Path.Combine(Program.TestMode?Program.TestPath:Program.Data,"dj-cues.json");
         try{cues=JsonSerializer.Deserialize<Dictionary<string,CueBank>>(File.ReadAllText(cueFile))??new();}catch{cues=new();}
         var root=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=4,Padding=new Padding(14)};
-        root.RowStyles.Add(new(SizeType.Absolute,55));root.RowStyles.Add(new(SizeType.Percent,100));root.RowStyles.Add(new(SizeType.Absolute,88));root.RowStyles.Add(new(SizeType.Absolute,82));
-        var top=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=7};top.ColumnStyles.Add(new(SizeType.Percent,100));foreach(int w in new[]{105,100,105,105,110,75})top.ColumnStyles.Add(new(SizeType.Absolute,w));
+        root.RowStyles.Add(new(SizeType.Absolute,55));root.RowStyles.Add(new(SizeType.Percent,100));root.RowStyles.Add(new(SizeType.Absolute,88));root.RowStyles.Add(new(SizeType.Absolute,30));
+        var top=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=8};top.ColumnStyles.Add(new(SizeType.Percent,100));foreach(int w in new[]{95,95,95,95,100,70,90})top.ColumnStyles.Add(new(SizeType.Absolute,w));
         top.Controls.Add(new Label{Text="TwoTabDJ  /  STUDIO",Font=new Font("Segoe UI",17,FontStyle.Bold),Dock=DockStyle.Fill},0,0);
         Style(AutoButton,"AUTO DJ ↗");AutoButton.Enabled=false;AutoButton.Click+=(_,_)=>ShowAuto();top.Controls.Add(AutoButton,1,0);
         top.Controls.Add(Button("PERFORMANS",()=>{ShowPerformance();return Task.CompletedTask;}),2,0);
@@ -114,6 +114,7 @@ public sealed class DjForm : Form
         top.Controls.Add(Button("FAJLOVI / DJ",()=>{ShowTracks();return Task.CompletedTask;}),4,0);
         top.Controls.Add(Button("YouTube prijava",async()=>await Engine.Login()),5,0);
         top.Controls.Add(Button("Uputstvo",()=>{MessageBox.Show("1. Otvori pesme u karticama A i B.\n2. Ručno koristi PLAY, CUE, tempo, petlje i mikser.\n3. Za automatiku otvori AUTO DJ, ostavi jednu pesmu da svira, drugu pauziraj i stisni POČNI.\n\nHOT CUE: prvi klik pamti poziciju, sledeći je pušta. Desni klik nudi izmenu/brisanje. CUE vraća i pauzira.\n\nRučna komanda prekida automatiku. Zatvaranje AUTO DJ prozora je samo sakriva.\n\nPERFORMANS otvara 8 hot cue tačaka, skokove po ritmu, kvantizaciju, echo/reverb i pregled plana. Auto nema ograničenje 2:30.\n\nTalasi prikazuju poslednji analizirani deo. BPM/tonalitet su procene. YouTube petlje i Sync zavise od baferovanja. AUDIO / MIDI otvara izbor izlaza, preslušavanje, snimanje master miksa i povezivanje kontrolera. Snimanje je isključeno dok ga sam ne pokreneš.","TwoTabDJ — uputstvo");return Task.CompletedTask;}),6,0);
+        top.Controls.Add(Button("LISTA / AUTO",()=>{Engine.ShowQueue();return Task.CompletedTask;}),7,0);
         var decks=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1};decks.ColumnStyles.Add(new(SizeType.Percent,50));decks.ColumnStyles.Add(new(SizeType.Percent,50));
         for(int i=0;i<2;i++)decks.Controls.Add(BuildDeck(i),i,0);
         var mixer=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=3,RowCount=2,BackColor=Surface,Padding=new Padding(8)};
@@ -186,7 +187,7 @@ public sealed class DjForm : Form
     void SaveCues(){var tmp=cueFile+".tmp";File.WriteAllText(tmp,JsonSerializer.Serialize(cues));File.Move(tmp,cueFile,true);}
     static string N(double value)=>value.ToString("0.#####",CultureInfo.InvariantCulture);
     void RequireContent(int i){var s=Engine.Decks[i].State;if(!s.HasVideo||s.Id.Length==0||s.Pending||s.Ad||s.Error.Length>0||s.BlockReason.Length>0||s.Duration<=2)throw new InvalidOperationException("Sačekaj da se otvori snimak i završi reklama.");}
-    async Task Manual(){if(Engine.Auto){await Engine.StopAutomation();LastAction="Ručna kontrola — Auto DJ je zaustavljen.";}}
+    async Task Manual(){Engine.CancelQueuePreparation();if(Engine.Auto){await Engine.StopAutomation();LastAction="Ručna kontrola — Auto DJ je zaustavljen.";}}
     public async Task Search(int i){Engine.Decks[i].Search.Text=DeckUi[i].Search.Text;await Engine.NavigateInput(i);}
     public void ShowAuto(){if(!Engine.Visible)Engine.Show(this);Engine.BringToFront();}
     public async Task TogglePlay(int i){await Manual();await Engine.Command(i,"togglePlay()");}
@@ -276,7 +277,7 @@ public sealed class DjForm : Form
         bool canArm=Engine.CanArm(out var armReason);AutoButton.Enabled=Engine.Auto||canArm;
         AutoButton.Text=Engine.Auto?"AUTO DJ • ON ↗":"AUTO DJ ↗";
         mixLabel.Text=$"A  ◀    CROSSFADE    ▶  B       Izlaz A {Engine.Decks[0].State.Volume:P0}  /  B {Engine.Decks[1].State.Volume:P0}";
-        status.Text=Engine.Auto?Engine.PlanSummary:("AUTO DJ: "+armReason+(LastAction.Length>0?" · "+LastAction:""));
+        status.Text=Engine.Auto?Engine.PlanSummary.Replace("\n"," · "):("AUTO DJ: "+armReason+(LastAction.Length>0?" · "+LastAction:""));
         updating=false;
     }
 }

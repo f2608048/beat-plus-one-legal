@@ -68,6 +68,17 @@ static class PlannerTests
         var projected=TrackProfiles.At(b,12);Check(projected.BassRatio==.7&&projected.Id==b.Id&&projected.Ready==b.Ready,"Whole-file segment projection preserves actual transport identity and readiness");
         b.Local=false;Check(!TrackProfiles.Complete(b),"Remote audio never inherits the complete-local-file label");
         b.Ad=true;Check(!TransitionPlanner.Choose(a,b).Valid,"A planned transition remains invalid during an incoming ad");
+        var queue=new DjQueue();var added=queue.Add("https://youtu.be/abcdefghijk\nhttps://www.youtube.com/watch?v=lmnopqrstuv\nhttps://youtu.be/abcdefghijk\nhttps://evil.example/watch?v=abcdefghijk");
+        Check(added.Added==2&&added.Duplicates==1&&added.Rejected==1,"Queue accepts video links, rejects unrelated origins and avoids accidental duplicate songs");
+        Check(DjQueue.VideoId("https://www.youtube.com.evil.example/watch?v=abcdefghijk")==""&&DjQueue.VideoId("javascript:alert(1)")=="","Queue URL validation checks exact HTTPS origins");
+        queue.ArrangeMeasured=true;queue.Rise=true;a=S();
+        Check(queue.Next([],a)?.Id=="abcdefghijk","Unknown queued audio preserves requested order instead of inventing an optimum");
+        queue.Tracks[0].Bpm=115;queue.Tracks[0].Confidence=.9;queue.Tracks[1].Bpm=123;queue.Tracks[1].Confidence=.9;
+        Check(queue.Next([],a)?.Id=="lmnopqrstuv","Energy-rise ordering favors a small measured tempo increase");
+        queue.Complete("lmnopqrstuv");Check(queue.Next([],a)?.Id=="abcdefghijk","Resume excludes previously played tracks");
+        Check(queue.Next(["abcdefghijk"],a)==null,"Active/prepared tracks cannot be loaded twice");
+        string persisted=Path.Combine(Program.TestPath,"queue-unit.json");queue.Enabled=true;queue.Save(persisted);var restored=DjQueue.Load(persisted);
+        Check(!restored.Enabled&&restored.Tracks[1].Played&&restored.Rise,"Restart preserves queue history but never arms autopilot by itself");
         return checks;
     }
 }

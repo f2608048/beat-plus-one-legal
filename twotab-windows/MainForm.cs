@@ -110,6 +110,73 @@ public sealed class Deck
 public sealed class MainForm : Form
 {
     public readonly Deck[] Decks = [new(),new()];
+    public DjQueue Queue {get;}
+    readonly string queueFile;
+    readonly string?[] queuePending=[null,null];
+    readonly long[] queueAt=[0,0];
+    QueueForm? queueForm;
+    long riseAt;double riseFrom,riseSeconds;string riseKey="";
+    public void ShowQueue(){if(queueForm==null||queueForm.IsDisposed)queueForm=new QueueForm(this);queueForm.Show();queueForm.BringToFront();}
+    public void SaveQueue()=>Queue.Save(queueFile);
+    public void CancelQueuePreparation(){for(int i=0;i<2;i++)if(queuePending[i] is {} id){var t=Queue.Find(id);if(t!=null&&!t.Played)t.Status="ČEKA";queuePending[i]=null;}}
+    public async Task PrepareQueue()
+    {
+        await StopAutomation();if(Host==null||Host.LoginMode)throw new InvalidOperationException("Sačekaj otvaranje dve kartice.");
+        while(Busy)await Task.Delay(20);Busy=true;
+        try{Queue.Enabled=true;var chosen=new List<string>();for(int i=0;i<2;i++){var t=Queue.Next(chosen);if(t==null)break;chosen.Add(t.Id);await Command(i,"pause()");await LoadQueued(i,t);}SaveQueue();}
+        finally{Busy=false;}
+    }
+    async Task LoadQueued(int i,QueueTrack track)
+    {
+        queuePending[i]=track.Id;queueAt[i]=Now;track.Status="UČITAVA";
+        await Decks[i].Page!.Navigate(track.Url);
+    }
+    async Task QueueTick()
+    {
+        bool changed=false;
+        for(int i=0;i<2;i++)
+        {
+            var d=Decks[i];var s=d.State;Queue.Measure(s);
+            if(queuePending[i] is {} id)
+            {
+                var t=Queue.Find(id)!;
+                if(s.Id==id&&s.HasVideo)
+                {
+                    await SetGain(i,0);
+                    if(s.Ad){t.Status="REKLAMA";continue;}
+                    if(s.Usable){await Command(i,"pause()");if(s.Time>.1)await Command(i,"seek(0)");if(!Auto)await Command(i,"release()");t.Status="SPREMNO";queuePending[i]=null;changed=true;}
+                    else if(s.BlockReason.Length>0||s.Error.Length>0){t.Status="GREŠKA";queuePending[i]=null;LastFailure="Lista: "+(s.BlockReason.Length>0?s.BlockReason:s.Error);changed=true;}
+                }
+                if(queuePending[i]!=null&&Now-queueAt[i]>60000&&!s.Ad){t.Status="GREŠKA";queuePending[i]=null;LastFailure="Snimak sa liste nije spreman. Proveri njegovu karticu.";changed=true;}
+                continue;
+            }
+            var current=Queue.Find(s.Id);
+            if(current!=null&&s.Usable&&!s.Ad&&!s.Paused&&s.Volume>.01&&!s.Muted)
+            {
+                string status=Auto&&Active==i?"SVIRA":"RUČNO SVIRA";
+                if(!current.Played||current.Status!=status){current.Played=true;current.Status=status;changed=true;}
+            }
+            else if(current!=null&&s.Paused&&(current.Status=="SVIRA"||current.Status=="RUČNO SVIRA")){current.Status="PAUZIRANO";changed=true;}
+        }
+        if(Auto&&Queue.Enabled&&Stage=="idle"&&Active>=0)
+        {
+            int free=1-Active;var d=Decks[free];
+            if(queuePending[free]==null&&d.State.Paused&&d.Key==d.Consumed)
+            {
+                var next=Queue.Next(Decks.Select(x=>x.State.Id),Decks[Active].State);
+                if(next!=null){await LoadQueued(free,next);changed=true;}
+            }
+        }
+        if(changed)SaveQueue();
+    }
+    async Task AdvanceEnergyRise()
+    {
+        if(!Auto||!Queue.Rise||riseAt==0||Active<0||Decks[Active].Key!=riseKey||Stage!="idle")return;
+        var s=Decks[Active].State;if(s.Paused||s.Ad||!s.Usable){riseAt=0;return;}
+        double f=Math.Clamp((Now-riseAt)/1000d/riseSeconds,0,1),rate=riseFrom+(1-riseFrom)*f;
+        if(Math.Abs(s.Rate-rate)>.001||f>=1)await Command(Active,$"rate({Number(rate)})");
+        if(f>=1)riseAt=0;
+    }
     public int Active = -1;
     public int Completed;
     public int OverlapTicks;
@@ -181,6 +248,7 @@ public sealed class MainForm : Form
     public MainForm(bool hosted=false)
     {
         Hosted=hosted;
+        queueFile=Path.Combine(Program.TestMode?Program.TestPath:Program.Data,"dj-queue.json");Queue=DjQueue.Load(queueFile);
         Text = "TwoTabDJ — Auto DJ 0.9.1";
         Width = 1100; Height = 590; MinimumSize = new Size(840,560);
         BackColor = Color.FromArgb(22,23,29); ForeColor = Color.White;
@@ -418,6 +486,7 @@ public sealed class MainForm : Form
             if(Decks[a].State.Muted||Decks[a].State.Volume<.01){LastFailure="Uključi zvuk kartice koja svira, pa pritisni POČNI.";return false;}
             for(int i=0;i<2;i++){await Command(i,"loop(0,0,false)");await Command(i,"fx(0,0,0,0,false)");}
             Plan=null;ClearSchedule();bridgeLoop=false;bridgeUsedKey="";
+            if(Queue.Enabled&&Queue.Find(Decks[b].State.Id)?.Played==true)Decks[b].Consumed=Decks[b].Key;
             Active=a;activeKey=Decks[a].Key;outputGain=Decks[a].State.Volume;Auto=true;Stage="idle";armedAt=0;LastFailure="";
             await SetGain(a,outputGain);await SetGain(b,0);autoButton.Text="ZAUSTAVI";return true;
         }
@@ -439,6 +508,7 @@ public sealed class MainForm : Form
     }
     async Task StopCore(string reason)
     {
+        riseAt=0;CancelQueuePreparation();SaveQueue();
         if(Stage!="idle"&&Active>=0)
         {
             if(Decks[incoming].Key==nextKey){await Command(incoming,"pause()");if(!Decks[incoming].State.Ad)await Command(incoming,$"seek({Number(cue)})");}
@@ -455,6 +525,7 @@ public sealed class MainForm : Form
         try
         {
             await ReadStates();
+            await QueueTick();await AdvanceEnergyRise();
             if(Auto&&Active>=0)
             {
                 var a=Decks[Active];var b=Decks[1-Active];
@@ -659,7 +730,8 @@ public sealed class MainForm : Form
         await SetGain(incoming,incomingGain*Math.Sin(f*Math.PI/2));await SetGain(Active,outgoingGain*Math.Cos(f*Math.PI/2));
         if(f>=1)
         {
-            int old=Active;Active=incoming;activeKey=Decks[Active].Key;Stage="idle";armedAt=0;ClearSchedule();Completed++;Decks[old].Consumed=Decks[old].Key;
+            int old=Active;Active=incoming;activeKey=Decks[Active].Key;Stage="idle";armedAt=0;ClearSchedule();Completed++;Decks[old].Consumed=Decks[old].Key;Queue.Complete(Decks[old].State.Id);SaveQueue();
+            if(Queue.Rise&&Plan?.Sync==true&&Plan.Rate<.999){riseAt=Now;riseFrom=Plan.Rate;riseSeconds=Math.Clamp(32*60/Math.Max(60,Decks[Active].State.Bpm),8,32);riseKey=activeKey;}
             await Command(old,"pause()");await ResetEffects();LastFailure="";
         }
     }

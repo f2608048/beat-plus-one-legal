@@ -36,6 +36,7 @@ jobs:
           python build_stems.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build standalone Chrome controller
+        id: build
         working-directory: twotab-windows
         shell: pwsh
         run: |
@@ -43,6 +44,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify local formats, full analysis, reverse scratch and real neural stems
         id: files
+        if: always() && steps.build.outcome == 'success'
         shell: pwsh
         run: |
           New-Item -ItemType Directory evidence/files -Force
@@ -62,6 +64,7 @@ jobs:
           if ($p.ExitCode -ne 0) { throw 'Files/stems test failed' }
       - name: Verify studio audio recording and MIDI integration
         id: studio
+        if: always() && steps.build.outcome == 'success'
         shell: pwsh
         run: |
           New-Item -ItemType Directory evidence/studio -Force
@@ -73,28 +76,31 @@ jobs:
           if ($p.ExitCode -ne 0) { throw 'Studio test failed' }
       - name: Verify native DJ console, cues, loops, tempo, EQ and shared Auto window
         id: dj
+        if: always() && steps.build.outcome == 'success'
         shell: pwsh
         run: |
           New-Item -ItemType Directory evidence/dj -Force
           $out = Join-Path $PWD 'evidence/dj'
           $p = Start-Process publish/TwoTabDJ.exe -ArgumentList @('--self-test-dj-local', $out) -PassThru
-          if (-not $p.WaitForExit(300000)) { $p.Kill(); throw 'DJ console test timeout' }
+          if (-not $p.WaitForExit(420000)) { $p.Kill(); throw 'DJ console test timeout' }
           Get-Content evidence/dj/dj-result.json -ErrorAction SilentlyContinue
           Get-Content evidence/dj/startup-error.txt -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { throw 'DJ console test failed' }
       - name: Verify live automatic strategy selection and actual EQ filter echo tails
         id: mix
+        if: always() && steps.build.outcome == 'success'
         shell: pwsh
         run: |
           New-Item -ItemType Directory evidence/mix -Force
           $out = Join-Path $PWD 'evidence/mix'
           $p = Start-Process publish/TwoTabDJ.exe -ArgumentList @('--self-test-mix-local', $out) -PassThru
-          if (-not $p.WaitForExit(300000)) { $p.Kill(); throw 'Automatic strategy test timeout' }
+          if (-not $p.WaitForExit(420000)) { $p.Kill(); throw 'Automatic strategy test timeout' }
           Get-Content evidence/mix/mix-result.json -ErrorAction SilentlyContinue
           Get-Content evidence/mix/startup-error.txt -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { throw 'Automatic strategy test failed' }
       - name: Verify preparation, ads, silent tempo analysis and repeated automatic transitions
         id: local
+        if: always() && steps.build.outcome == 'success'
         shell: pwsh
         run: |
           New-Item -ItemType Directory evidence/local -Force
