@@ -11,7 +11,7 @@ public sealed class QueueForm : Form
     {
         this.engine=engine;Text="TwoTabDJ — Lista i autopilot";Size=new(950,650);MinimumSize=new(800,580);BackColor=Color.FromArgb(22,23,29);ForeColor=Color.White;Font=new("Segoe UI",10);
         var root=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=5,Padding=new(12)};
-        foreach(int height in new[]{100,42,42,0,85})root.RowStyles.Add(height==0?new(SizeType.Percent,100):new(SizeType.Absolute,height));
+        foreach(int height in new[]{100,42,42,0,110})root.RowStyles.Add(height==0?new(SizeType.Percent,100):new(SizeType.Absolute,height));
         root.Controls.Add(input,0,0);var buttons=new FlowLayoutPanel{Dock=DockStyle.Fill};
         Button Add(string text,Func<Task> action){var b=new Button{Text=text,Width=180,Height=34};b.Click+=async(_,_)=>{try{await action();}catch(Exception e){notice=e.Message;}Draw();};buttons.Controls.Add(b);return b;}
         Add("Dodaj linkove",()=>{var result=engine.Queue.Add(input.Text);engine.SaveQueue();notice=$"Dodato: {result.Added} · duplikati: {result.Duplicates} · neispravni linkovi: {result.Rejected}";if(result.Rejected==0)input.Clear();return Task.CompletedTask;});

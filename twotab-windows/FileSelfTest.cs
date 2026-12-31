@@ -25,6 +25,8 @@ static class FileSelfTest
             await ui.EndScratch(0);await Wait(()=>!f.Decks[0].State.Scratching&&!f.Decks[0].State.Paused,"Scratch release resumes ordinary playback from the new position");
             await ui.PitchLocal(0,1);await Wait(()=>!f.Decks[0].State.RemixBusy&&f.Decks[0].State.PitchSemitones==1&&f.Decks[0].State.RemixKind=="pitch","Local pitch processing creates a real +1 semitone variant",90);
             Check(f.Decks[0].State.RemixError==""&&Math.Abs(f.Decks[0].State.Duration-48)<.1&&f.Decks[0].State.Paused,"Pitch render preserves duration and never starts playback");
+            await ui.AnalyzeFile(0);await Wait(()=>TrackProfiles.Complete(f.Decks[0].State)&&f.Decks[0].State.RemixKind=="pitch","Complete analysis follows the actual processed source",80);
+            Check(Math.Abs(f.Decks[0].State.FullBpm-120)<3,"Pitch change preserves the measured pulse tempo");
             await f.Command(0,"play()");await Wait(()=>!f.Decks[0].State.Paused&&f.Decks[0].State.Rms>.0001,"Rendered pitch variant plays through the normal deck");
             await ui.RestoreLocal(0);await Wait(()=>f.Decks[0].State.RemixKind=="original"&&f.Decks[0].State.Usable,"Original remains available after pitch processing");
             await ui.Seek(0,2);await Wait(()=>Math.Abs(f.Decks[0].State.Time-2)<.1,"Source cue ready for roll");await ui.AnalyzeFile(0);await Wait(()=>f.Decks[0].State.FullProgress>=1,"Original analysis available for beat roll");

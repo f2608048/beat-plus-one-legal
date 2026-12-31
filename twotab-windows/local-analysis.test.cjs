@@ -16,5 +16,6 @@ vm.runInNewContext(fs.readFileSync(__dirname+'/local-audio.js','utf8'),context);
  assert(s.summary.windows.length>=11);assert(s.summary.windows.at(-1).analysisEnd>44.9);
  assert(s.summary.windows.some(x=>x.lowEnergy&&x.boundaryTime>=26&&x.boundaryTime<31));
  assert(s.overview.length>=590);assert.equal(plays,0);assert.equal(seeks,0);assert.equal(video.paused,true);
+ context.window.localAudio.select(null,'original',3);assert.equal(context.window.localAudio.status().progress,0);assert.equal(context.window.localAudio.status().summary.duration,undefined,'changing source invalidates its old complete profile');
  console.log('PASS: complete local PCM coverage, tempo, measured energy boundary, full overview, unchanged playback and cue');
 })().catch(e=>{console.error(e);process.exitCode=1;});

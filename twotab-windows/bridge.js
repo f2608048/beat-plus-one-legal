@@ -122,7 +122,7 @@
     apply();capture(v);studio.tick();const measures=rhythm.result();
     measures.analysisStart*=v.playbackRate;measures.analysisEnd*=v.playbackRate;measures.bpm/=v.playbackRate;measures.beatOrigin*=v.playbackRate;measures.accentOrigin*=v.playbackRate;if(measures.boundaryTime>=0)measures.boundaryTime*=v.playbackRate;
     let fxRms=0,outputPeak=v.paused||v.muted?0:lastPeak*v.volume;if(fxActive&&fx){const data=new Float32Array(512);fx.meter.getFloatTimeDomainData(data);fxRms=Math.sqrt(data.reduce((a,b)=>a+b*b,0)/512);outputPeak=data.reduce((a,b)=>Math.max(a,Math.abs(b)),0);}
-    const remix=window.localRemix?.status();const localStatus=window.localAudio?.status();const full=localStatus?.current==='original'?localStatus:null;
+    const remix=window.localRemix?.status();const localStatus=window.localAudio?.status();const full=localStatus;
     if(full?.summary?.bpm&&measures.bpm===0){measures.bpm=full.summary.bpm;measures.bpmConfidence=full.summary.confidence;}
     const levels=rhythm.levels;const wave=[];for(let i=Math.max(0,levels.length-600);i<levels.length;i+=4)wave.push(levels[i]);
     return{id,revision,pending,hasVideo:true,title:document.querySelector('h1.ytd-watch-metadata')?.textContent?.trim()||document.title,

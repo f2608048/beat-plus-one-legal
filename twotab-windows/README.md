@@ -1,8 +1,8 @@
-# TwoTabDJ Studio 0.8.0 — manual DJ console + Auto DJ
+# TwoTabDJ Studio 0.9.1 development — manual console, measured plans and queue
 
 The normal executable opens a native Windows manual DJ console. Its AUTO DJ button opens the existing automation panel as a second window using the same two Chrome/Edge tabs and browser profile. Closing that panel hides it; closing the main console closes the app-owned browser. The actual YouTube pages remain in normal Chrome/Edge, not embedded webviews. No extension or Developer Mode is required. A compatible installed Chrome or Edge is required.
 
-Manual controls: play/pause, seek, saved CUE and eight hot cues per video ID (four on the main console and all eight in Performans), IN/OUT loops, four/eight/sixteen/thirty-two beat loops, halve/double loop length, tempo 50–200% with pitch lock, tempo SYNC to the other deck, channel/master gain, equal-power crossfader, three-band EQ and high/low-pass filter. First HOT click saves; subsequent clicks jump/play. Right-click edits/deletes. Cue metadata persists in LocalAppData; no media is stored. SYNC matches measured effective tempo, not guaranteed beat phase or downbeat. Loop boundaries use browser seeking and may have buffering gaps. No scratching, stems, remix export or isolated headphone output is claimed.
+Manual controls: play/pause, seek, saved CUE and eight hot cues per video ID (four on the main console and all eight in Performans), IN/OUT loops, four/eight/sixteen/thirty-two beat loops, halve/double loop length, tempo 50–200% with pitch lock, tempo SYNC to the other deck, channel/master gain, equal-power crossfader, three-band EQ and high/low-pass filter. First HOT click saves; subsequent clicks jump/play. Right-click edits/deletes. Cue metadata persists in LocalAppData; no media is stored. SYNC matches measured effective tempo, not guaranteed beat phase or downbeat. Loop boundaries use browser seeking and may have buffering gaps. Local-file scratch and stem separation, and browser-permitted headphone routing, are described below. DVS/hardware jog integration and professional mastering are not claimed.
 
 Waveforms are real recent RMS samples, not a fabricated whole-song overview. Default output is the current Windows audio device. Explicit EQ enables a filtered captureStream output and mutes original playback to avoid duplication; bypass restores original output. It only activates after a live capture has produced nonzero samples. Read-only analysis before EQ never reroutes playback.
 
@@ -64,10 +64,19 @@ Implementation references: https://learn.microsoft.com/en-us/windows/win32/api/m
 
 FAJLOVI / DJ opens the local-file tools for each existing deck. Files are served by a loopback-only server with a random session URL token and an explicit registered-file allowlist. There is no directory browsing, remote file fetch, or modification of original files. WAV, MP3, FLAC, M4A/AAC, OGG/Opus, WebM and MP4 use the installed Chromium decoder; unsupported/corrupt codecs report an error. DRM formats are not supported.
 
-Full-file analysis is explicit and independent of playback. It decodes the selected local file, measures windows across its entire duration, builds a waveform overview and aggregates measured tempo/key/energy. It does not pretend to identify lyrics, verse/chorus semantics or every musical style perfectly. Maximum full-decode preparation duration is 30 minutes.
+Full-file analysis is independent of playback; it can be requested manually and is also started for local files after explicit POČNI. It decodes the selected local file, measures windows across its entire duration, builds a waveform overview and aggregates measured tempo/key/energy. It does not pretend to identify lyrics, verse/chorus semantics or every musical style perfectly. Maximum full-decode preparation duration is 30 minutes.
 
 Scratch is actual variable-rate, bidirectional PCM interpolation in an AudioWorklet, connected to the existing effects/meter/recording path. Hold and drag the scratch surface; release restores ordinary playback at the resulting position. This is mouse-controlled digital scratch, not DVS/HID hardware emulation. Local buffers only; no YouTube song extraction.
 
 Razdvoji vokal runs the bundled Spleeter 2-stems model locally through sherpa-onnx. Both model weights and the worker runtime are bundled; the user installs neither Python nor an inference service. Processing has cancel support and uses a low-priority worker. Original, Vokal and Instrumental load in the same existing deck; output WAVs and model report live under the application's LocalWork directory, accessible via the folder button. There is no quality guarantee on arbitrary songs. Legal notices and the worker's source are included in the extracted engine directory.
 
 Model source: https://github.com/deezer/spleeter (MIT), runtime https://github.com/k2-fsa/sherpa-onnx (Apache-2.0), pinned ONNX export https://huggingface.co/csukuangfj/sherpa-onnx-spleeter-2stems-fp16/tree/93ba771920ade509f8cbd6825b1a90856c797e08 . Build downloads only the two ONNX files, never the sample songs in upstream examples. Third-party dependency licenses are collected into the engine package.
+
+
+## 0.9.1 measured plans and queue
+
+See DEVELOPMENT-0.9.1.md for exact implementation and verification scope. The queue contains user-supplied links and locally persisted played/unplayed history. Preparation and Auto start remain separate. Manual takeover stops automation; explicit resume reconciles the currently playing deck and skips already played queue items. Unknown tracks are kept in link order, not falsely optimized from a URL.
+
+Each transition shows marked positions, measured coverage, a media-clock countdown and its executable processing steps. Complete local profiles permit comparison of candidate sections in both tracks. Streaming measurements do not reveal unheard future YouTube sections. Local pitch/roll tools operate on user-selected files only and do not start playback automatically.
+
+The current workflow never publishes a public EXE release. A passing local Windows test is not a substitute for real authorized YouTube verification.

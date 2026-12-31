@@ -8,3 +8,12 @@ assert.equal(roll.length,88200);assert.equal(roll.duration,2);assert.deepEqual(i
 for(const x of roll.channels){for(const sample of x)assert(Number.isFinite(sample)&&Math.abs(sample)<=.900001);assert.equal(Math.abs(x[0]),0);assert.equal(Math.abs(x.at(-1)),0);}
 assert.throws(()=>context.window.localRemix.rollBuffer(input,4.9,120));assert.throws(()=>context.window.localRemix.rollBuffer(input,0,0));
 console.log('PASS: four measured beats, stereo preservation, bounded finite PCM, click ramps, unchanged original and invalid-cue rejection');
+(async()=>{
+ let resolve,selected=0;const decoded=new Promise(r=>resolve=r),video={currentTime:2,pause(){}};
+ context.document={querySelector:()=>video};context.window.localAudio={decode:()=>decoded,base:'http://localhost/',select(){selected++;},status:()=>({current:'original'})};
+ context.TwoTabPitch={processOffline:async({input})=>input};context.URL={revokeObjectURL(){}};
+ const operation=context.window.localRemix.pitch(1);assert(context.window.localRemix.status().busy);
+ context.window.localRemix.restore();resolve(input);await operation;
+ assert.equal(selected,1,'cancelled render must not replace the restored original');assert.equal(context.window.localRemix.status().busy,false);
+ console.log('PASS: restoring original cancels application of an unfinished render');
+})().catch(e=>{console.error(e);process.exitCode=1;});
