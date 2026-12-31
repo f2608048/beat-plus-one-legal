@@ -100,7 +100,9 @@
       stream=v.captureStream();if(!stream.getAudioTracks().length)throw Error('Nema dostupnog audio toka');
       sourceVideo=v;ctx=new AudioContext();captureInput=ctx.createMediaStreamSource(stream);source=ctx.createGain();captureInput.connect(source);
       // Independent read-only copy. Its output is silence; the original video audio is untouched.
-      processor=ctx.createScriptProcessor(2048,1,1);
+      // A 512-frame analysis block bounds capture clock quantization to about 11 ms.
+      // Larger 2048-frame blocks produced a repeatable one-block phase bias across decks.
+      processor=ctx.createScriptProcessor(512,1,1);
       processor.onaudioprocess=e=>{
         e.outputBuffer.getChannelData(0).fill(0);
         if(v.paused||v.seeking||v.readyState<3||ad())return;
@@ -129,7 +131,7 @@
       paused:v.paused,ended:v.ended,seeking:v.seeking,time:v.currentTime,duration:Number.isFinite(v.duration)?v.duration:0,ready:v.readyState,
       ad:ad(),error:v.error?.message||error,volume:managed?gain:v.volume,muted:fxActive?gain===0:v.muted,rate:v.playbackRate,controlled:managed,scheduled,scratching:!!scratchNode,scratchPending,scratchAt,loopStart,loopEnd,loopEnabled,loopCycles,fxWanted,fxActive,fxRms,outputPeak,echoWet,reverbWet,dryLevel,eq,wave,
       blockReason:v.readyState===0&&/sign in to confirm you.re not a bot/i.test(document.body?.innerText||'')?'YouTube requires sign-in to confirm you are not a bot':'',
-      remixBusy:remix?.busy||false,remixKind:remix?.kind||'original',remixError:remix?.error||'',pitchSemitones:remix?.semitones||0,local:!!window.localAudio,fullAnalyzing:full?.analyzing||false,fullAnalysisError:full?.error||'',fullProgress:full?.progress||0,fullDuration:full?.summary?.duration||0,fullBpm:full?.summary?.bpm||0,fullKey:full?.summary?.key||'',fullWave:full?.overview||[],fullWindows:full?.progress===1?full.summary.windows:[],analysis:!!processor&&ctx?.state==='running',audioError,...measures};
+      remixBusy:remix?.busy||false,remixKind:remix?.kind||'original',remixError:remix?.error||'',pitchSemitones:remix?.semitones||0,local:!!window.localAudio,fullAnalyzing:full?.analyzing||false,fullAnalysisError:full?.error||'',fullProgress:full?.progress||0,fullDuration:full?.summary?.duration||0,fullBpm:full?.summary?.bpm||0,fullKey:full?.summary?.key||'',fullWave:full?.overview||[],fullWindows:full?.progress===1?full.summary.windows:[],analysisBlockMs:processor&&ctx?processor.bufferSize/ctx.sampleRate*1000:0,analysis:!!processor&&ctx?.state==='running',audioError,...measures};
   }
   window.__twoTabDJ={state,studio,
     scratchStart(){audioError='';scratchBegin().catch(e=>audioError=e.message);return state();},
