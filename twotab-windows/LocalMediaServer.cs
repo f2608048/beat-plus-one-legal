@@ -40,7 +40,8 @@ public sealed class LocalMediaServer : IDisposable
             }
             if(request[0]!="GET"){await Reply(s,405,[]);return;}
             if(route=="deck.html"){string title="Lokalni audio";var query=new Uri(Origin+request[1]).Query;string id=query.StartsWith("?v=")?query[3..]:"";if(files.TryGetValue(id,out var file))title=Path.GetFileName(file);string html=Program.Resource("local-deck.html").Replace("__TITLE__",WebUtility.HtmlEncode(title));await Reply(s,200,Encoding.UTF8.GetBytes(html),"text/html; charset=utf-8");return;}
-            if(route is "local-audio.js" or "scratch-worklet.js" or "analysis.js"){await Reply(s,200,Encoding.UTF8.GetBytes(Program.Resource(route)),"application/javascript");return;}
+            if(route is "vendor/soundtouch-api.js" or "vendor/soundtouch-processor.js"){await Reply(s,200,Encoding.UTF8.GetBytes(Program.Resource(route.Replace('/','.'))),"application/javascript");return;}
+            if(route is "local-remix.js" or "local-audio.js" or "scratch-worklet.js" or "analysis.js"){await Reply(s,200,Encoding.UTF8.GetBytes(Program.Resource(route)),"application/javascript");return;}
             if(!route.StartsWith("media/")||!files.TryGetValue(route[6..],out var path2)){await Reply(s,404,[]);return;}
             await using var input=new FileStream(path2,FileMode.Open,FileAccess.Read,FileShare.Read);long start=0,end=input.Length-1;bool partial=false;
             if(headers.TryGetValue("Range",out var range)&&range.StartsWith("bytes=")){var rr=range[6..].Split('-');if(long.TryParse(rr[0],out var n)&&n>=0&&n<input.Length){start=n;partial=true;}if(rr.Length>1&&long.TryParse(rr[1],out long e))end=Math.Min(end,e);if(end<start){await Reply(s,416,[]);return;}}
@@ -53,3 +54,4 @@ public sealed class LocalMediaServer : IDisposable
     static async Task Reply(Stream stream,int status,byte[] bytes,string type="text/plain"){await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {status} OK\r\nContent-Type: {type}\r\nContent-Length: {bytes.Length}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"));await stream.WriteAsync(bytes);}
     public void Dispose(){stop.Cancel();listener.Stop();}
 }
+

@@ -1,0 +1,9 @@
+{
+  "package": "@soundtouchjs/audio-worklet",
+  "version": "2.1.1",
+  "integrity": "sha512-itxSW62gbtDKoFo6eEr4PXzVz3oF+wCVREupFi5JiUR31tWWwCizr+2XezYD1SnkrSDfdmZvvviTtoyejYeD0Q==",
+  "files": {
+    "soundtouch-api.js": "7ccc5268764192eb34950bde0a6956908f22d07223222e1574d7db66d2864d8a",
+    "soundtouch-processor.js": "59635b112697ad403f7aebb46fc5386231d5db06877707afcec19f555b4d68ca"
+  }
+}

@@ -18,6 +18,9 @@
     <EmbeddedResource Include="studio-audio.js" />
     <EmbeddedResource Include="analysis.js" />
     <EmbeddedResource Include="local-audio.js" />
+    <EmbeddedResource Include="local-remix.js" />
+    <EmbeddedResource Include="vendor/soundtouch-api.js" />
+    <EmbeddedResource Include="vendor/soundtouch-processor.js" />
     <EmbeddedResource Include="local-deck.html" />
     <EmbeddedResource Include="scratch-worklet.js" />
     <EmbeddedResource Include="stems.zip" />

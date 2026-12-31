@@ -6,7 +6,7 @@
   let lastPeak=0;let rhythm=new RhythmAnalyzer();let schedule=null;let scheduled=false;let cueFloor=0;
   const video=()=>document.querySelector('video.html5-main-video')||document.querySelector('video');
   const ad=()=>!!document.querySelector('.ad-showing,.ad-interrupting');
-  let loopStart=0,loopEnd=0,loopEnabled=false,loopCycles=0;
+  let loopStart=0,loopEnd=0,loopEnabled=false,loopCycles=0,lastLocalSource='';
   let echoWet=0,reverbWet=0,echoBeat=.5,dryLevel=1;
   let fxWanted=false,fxActive=false,fx=null,eq={low:0,mid:0,high:0,filter:0};
   const studio=new StudioAudio(()=>({ctx,source,v:video(),meter:fx?.meter,fxActive,ad:ad()}));
@@ -116,19 +116,20 @@
     const key=new URL(location.href).searchParams.get('v')||'';
     if(key!==id){release();disconnect();rhythm=new RhythmAnalyzer();id=key;revision++;error='';audioError='';}
     const v=video();if(!v)return{id,revision,pending,hasVideo:false};
+    if(window.localAudio&&v.currentSrc&&v.currentSrc!==lastLocalSource){lastLocalSource=v.currentSrc;release();disconnect();rhythm=new RhythmAnalyzer();retryAt=0;revision++;}
     const isAd=ad();
     if(isAd!==wasAd){disconnect();retryAt=0;if(isAd)rhythm=new RhythmAnalyzer();wasAd=isAd;}
     apply();capture(v);studio.tick();const measures=rhythm.result();
     measures.analysisStart*=v.playbackRate;measures.analysisEnd*=v.playbackRate;measures.bpm/=v.playbackRate;measures.beatOrigin*=v.playbackRate;measures.accentOrigin*=v.playbackRate;if(measures.boundaryTime>=0)measures.boundaryTime*=v.playbackRate;
     let fxRms=0,outputPeak=v.paused||v.muted?0:lastPeak*v.volume;if(fxActive&&fx){const data=new Float32Array(512);fx.meter.getFloatTimeDomainData(data);fxRms=Math.sqrt(data.reduce((a,b)=>a+b*b,0)/512);outputPeak=data.reduce((a,b)=>Math.max(a,Math.abs(b)),0);}
-    const localStatus=window.localAudio?.status();const full=localStatus?.current==='original'?localStatus:null;
+    const remix=window.localRemix?.status();const localStatus=window.localAudio?.status();const full=localStatus?.current==='original'?localStatus:null;
     if(full?.summary?.bpm&&measures.bpm===0){measures.bpm=full.summary.bpm;measures.bpmConfidence=full.summary.confidence;}
     const levels=rhythm.levels;const wave=[];for(let i=Math.max(0,levels.length-600);i<levels.length;i+=4)wave.push(levels[i]);
     return{id,revision,pending,hasVideo:true,title:document.querySelector('h1.ytd-watch-metadata')?.textContent?.trim()||document.title,
       paused:v.paused,ended:v.ended,seeking:v.seeking,time:v.currentTime,duration:Number.isFinite(v.duration)?v.duration:0,ready:v.readyState,
       ad:ad(),error:v.error?.message||error,volume:managed?gain:v.volume,muted:fxActive?gain===0:v.muted,rate:v.playbackRate,controlled:managed,scheduled,scratching:!!scratchNode,scratchPending,scratchAt,loopStart,loopEnd,loopEnabled,loopCycles,fxWanted,fxActive,fxRms,outputPeak,echoWet,reverbWet,dryLevel,eq,wave,
       blockReason:v.readyState===0&&/sign in to confirm you.re not a bot/i.test(document.body?.innerText||'')?'YouTube requires sign-in to confirm you are not a bot':'',
-      local:!!window.localAudio,fullAnalyzing:full?.analyzing||false,fullAnalysisError:full?.error||'',fullProgress:full?.progress||0,fullDuration:full?.summary?.duration||0,fullBpm:full?.summary?.bpm||0,fullKey:full?.summary?.key||'',fullWave:full?.overview||[],fullWindows:full?.progress===1?full.summary.windows:[],analysis:!!processor&&ctx?.state==='running',audioError,...measures};
+      remixBusy:remix?.busy||false,remixKind:remix?.kind||'original',remixError:remix?.error||'',pitchSemitones:remix?.semitones||0,local:!!window.localAudio,fullAnalyzing:full?.analyzing||false,fullAnalysisError:full?.error||'',fullProgress:full?.progress||0,fullDuration:full?.summary?.duration||0,fullBpm:full?.summary?.bpm||0,fullKey:full?.summary?.key||'',fullWave:full?.overview||[],fullWindows:full?.progress===1?full.summary.windows:[],analysis:!!processor&&ctx?.state==='running',audioError,...measures};
   }
   window.__twoTabDJ={state,studio,
     scratchStart(){audioError='';scratchBegin().catch(e=>audioError=e.message);return state();},

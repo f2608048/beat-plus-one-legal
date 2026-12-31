@@ -76,6 +76,9 @@ public sealed class DjForm : Form
     public async Task OpenFile(int i,string path){await Manual();await EndScratch(i);string id=LocalMedia.Register(path);Engine.Host!.LocalOrigins.Add(LocalMedia.Origin);localIds[i]=id;stemUrls[i].Clear();await Engine.Decks[i].Page!.Navigate(LocalMedia.DeckUrl(id));await Engine.Decks[i].Page!.Focus();}
     void RequireLocal(int i){if(!Engine.Decks[i].State.Local||localIds[i]!=Engine.Decks[i].State.Id)throw new InvalidOperationException("Otvori lokalni audio fajl u ovom kanalu.");}
     public async Task AnalyzeFile(int i){RequireLocal(i);await Engine.Script(i,"window.localAudio.analyze()");}
+    public async Task PitchLocal(int i,int semitones){RequireLocal(i);await Manual();await EndScratch(i);await Engine.Command(i,"pause()");await Engine.Script(i,$"void window.localRemix.pitch({semitones})");}
+    public async Task RollLocal(int i){RequireLocal(i);await Manual();await EndScratch(i);var s=Engine.Decks[i].State;double bpm=s.FullBpm>0?s.FullBpm:s.Bpm;if(bpm<=0)throw new InvalidOperationException("Prvo analiziraj tempo lokalnog fajla.");await Engine.Command(i,"pause()");await Engine.Script(i,$"void window.localRemix.roll(document.querySelector('video').currentTime,{N(bpm)})");}
+    public async Task RestoreLocal(int i){RequireLocal(i);await Manual();await EndScratch(i);await Engine.Script(i,"window.localRemix.restore()");}
     public async Task BeginScratch(int i){RequireLocal(i);await Manual();await Engine.Command(i,"scratchStart()");}
     public Task ScratchRate(int i,double rate)=>Engine.Command(i,"scratchRate("+N(rate)+")");
     public Task EndScratch(int i)=>Engine.Command(i,"scratchStop()");

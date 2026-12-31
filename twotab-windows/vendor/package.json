@@ -1,0 +1,6 @@
+{
+  "dependencies": {
+    "@soundtouchjs/audio-worklet": "2.1.1",
+    "esbuild": "0.25.12"
+  }
+}

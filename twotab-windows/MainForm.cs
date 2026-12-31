@@ -8,6 +8,10 @@ namespace TwoTabDJ;
 public sealed class MediaState
 {
     public MediaState Copy()=>(MediaState)MemberwiseClone();
+    public bool RemixBusy {get;set;}
+    public string RemixKind {get;set;}="original";
+    public string RemixError {get;set;}="";
+    public int PitchSemitones {get;set;}
     public bool Local {get;set;}
     public bool Scratching {get;set;}
     public bool ScratchPending {get;set;}
@@ -82,7 +86,7 @@ public sealed class MediaState
     public bool Analysis { get; set; }
     public bool Quiet { get; set; }
     public bool Dip { get; set; }
-    public bool Usable => HasVideo && Id.Length > 0 && !Pending && !Seeking && !Ad && Error.Length == 0 && BlockReason.Length == 0 && Duration > 2 && Ready >= 2;
+    public bool Usable => HasVideo && Id.Length > 0 && !RemixBusy && !Pending && !Seeking && !Ad && Error.Length == 0 && BlockReason.Length == 0 && Duration > 2 && Ready >= 2;
 }
 
 public sealed class Deck
@@ -104,7 +108,7 @@ public sealed class Deck
     public string AnalysedKey="";
     public double AnalysedCue;
     public int Epoch => Page?.Epoch ?? 0;
-    public string Key => Epoch + ":" + State.Id;
+    public string Key => Epoch + ":" + State.Id + (State.Local?":"+State.Revision:"");
 }
 
 public sealed class MainForm : Form
