@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Drawing.Imaging;
 namespace TwoTabDJ;
 static class MixSelfTest
 {
@@ -15,6 +16,21 @@ static class MixSelfTest
             SelfTest.CreateNoise(Path.Combine(dir,"noise.wav"),60);
             foreach(var name in new[]{"bass","fast","dense","noise"})File.WriteAllText(Path.Combine(dir,name+".html"),$"<!doctype html><title>Local {name} calibration</title><video preload='auto' controls src='{name}.wav'></video>");
             server=new TestServer(dir);string origin=server.Url[..server.Url.IndexOf("watch.html")];
+            // Verify the actual displayed plan survives polling and is executed at its marked entry.
+            for(int i=0;i<2;i++){int n=i;string name=i==0?"bass":"fast";await f.Decks[i].Page!.Navigate(origin+name+".html?v="+name+"&schedule=1");await f.Decks[i].Page!.Focus();await Wait(()=>f.Decks[n].State.Id==name&&f.Decks[n].State.Usable,"Countdown fixture ready "+i);await f.Command(i,"play()");}
+            await Wait(()=>f.Decks.All(d=>d.State.SampleSeconds>=12&&d.State.BeatConfidence>=.4),"Both countdown fixtures measured",20);
+            await f.Command(1,"pause()");await f.Command(1,"seek(2.17)");await Wait(()=>f.CanArm(out _),"Countdown pair prepared");
+            Check(await f.StartAutomation(),"Countdown requires explicit Start");
+            await Wait(()=>f.Scheduled!=null&&f.SecondsToTransition>4,"Visible future plan and countdown created");
+            var marked=f.Scheduled!;double count=f.SecondsToTransition!.Value;
+            Check(marked.Entry>=2.17&&marked.Entry<2.8&&marked.Mix.Kind=="echo","Actual measured incoming grid and echo plan selected");
+            await Task.Delay(1500);
+            Check(f.Scheduled!.Exit==marked.Exit&&f.Scheduled.Entry==marked.Entry&&f.SecondsToTransition<count-.5,"Repeated polls retain marked points while countdown decreases");
+            using(var shot=new Bitmap(f.Width,f.Height)){f.DrawToBitmap(shot,new Rectangle(Point.Empty,f.Size));shot.Save(Path.Combine(Program.TestPath,"scheduled-transition.png"),ImageFormat.Png);}
+            await f.Command(0,"seek("+(marked.Exit-.7).ToString(System.Globalization.CultureInfo.InvariantCulture)+")");
+            int countBefore=f.Completed;await Wait(()=>f.Completed==countBefore+1,"Marked transition executes automatically after media seeks to its exit",20);
+            Check(Math.Abs(f.CueHistory.Last()-marked.Entry)<.1,"Executed incoming cue matches the displayed marker");
+            Check(f.Scheduled==null&&f.SecondsToTransition==null,"Completed transition clears old countdown and markers");
             foreach(var scenario in new[]{("bass","bass","bass"),("dense","dense","filter"),("bass","fast","echo")})
             {
                 await f.StopAutomation();
@@ -72,3 +88,4 @@ static class MixSelfTest
         for(int i=0;i<count;i++){double t=(double)i/sr,q=t%(60d/bpm);double envelope=(dense?.04:0)+(q<.075?(dense?.12:.4)*Math.Exp(-q*45):0);w.Write((short)(envelope*Math.Sin(2*Math.PI*frequency*t)*32767));}
     }
 }
+

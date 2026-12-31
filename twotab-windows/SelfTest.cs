@@ -75,7 +75,7 @@ static class SelfTest
             await Wait(()=>f.Completed==1,160,"Automatic A to B transition without pressing transition-now");
             await Task.Delay(400);
             Assert(f.Auto&&f.Active==1,"Automation remains armed after first transition");
-            if(Program.LocalTest)Assert(f.Decks[0].State.Time>=26,"Musical timing waits for sustained energy reduction, not an ordinary gap between beats");
+            if(Program.LocalTest)Assert(f.Decks[0].State.Time>=26,"Steady opening is preserved until a measured energy change or ending");
             Assert(f.Decks[0].State.Paused&&f.Decks[0].State.Volume<.01,"Outgoing video is paused and silent");
             Assert(f.CueHistory.Count==1&&Math.Abs(f.CueHistory[0]-2)<.15,"Transition preserves the prepared cue");
             Assert(f.OverlapTicks>1,"Actual browser audio overlaps during the fade");
@@ -203,3 +203,4 @@ static class SelfTest
         }
     }
 }
+

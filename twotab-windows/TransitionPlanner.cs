@@ -9,6 +9,18 @@ public sealed record TransitionPlan(
 
 public static class TransitionPlanner
 {
+    public static string Describe(TransitionPlan p)
+    {
+        var stages=new List<string>();
+        stages.Add(p.Sync?$"Uskladi tempo ({(p.Rate-1)*100:+0.0;-0.0;0.0}%)":"Zadrži tempo");
+        if(p.BassSwap)stages.Add("smeni basove");
+        if(p.MidDuck<0)stages.Add($"EQ srednji opseg {p.MidDuck:0} dB");
+        if(p.Filter>0)stages.Add("filter");
+        if(p.Echo>0)stages.Add("ritmički echo rep");
+        if(p.Reverb>0)stages.Add("reverb rep");
+        stages.Add("uskladi nivoe i završi prelaz");
+        return string.Join(" → ",stages);
+    }
     public static bool Harmonic(MediaState a,MediaState b)
     {
         if(a.KeyIndex<0||b.KeyIndex<0||a.KeyConfidence<.15||b.KeyConfidence<.15)return false;
@@ -64,3 +76,4 @@ public static class TransitionPlanner
 
 // Scores compare executable alternatives; they are not probabilities or claims of DJ quality.
 public sealed record TransitionOption(TransitionPlan Plan,double Score);
+

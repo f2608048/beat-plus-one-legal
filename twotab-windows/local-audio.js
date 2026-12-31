@@ -7,9 +7,10 @@
   function draw(){const canvas=document.querySelector('canvas'),g=canvas.getContext('2d');g.clearRect(0,0,canvas.width,canvas.height);g.strokeStyle='#43cfdd';g.beginPath();overview.forEach((x,i)=>{let at=i*canvas.width/overview.length,h=Math.min(65,Math.sqrt(x)*140);g.moveTo(at,70-h);g.lineTo(at,70+h);});g.stroke();g.strokeStyle='#ffa458';g.beginPath();const x=v.currentTime/v.duration*canvas.width;g.moveTo(x,0);g.lineTo(x,140);g.stroke();}
   async function analyze(){if(analyzing)return;analyzing=true;error='';progress=0;try{const b=await decode(),r=new RhythmAnalyzer(),sr=b.sampleRate,channels=Array.from({length:b.numberOfChannels},(_,i)=>b.getChannelData(i)),mono=new Float32Array(4096),estimates=[];overview=[];segments=[];let bucket=0,count=0,step=Math.max(1,Math.floor(b.length/600));
       for(let start=0;start<b.length;start+=4096){const n=Math.min(4096,b.length-start);for(let i=0;i<n;i++){let x=0;for(const ch of channels)x+=ch[start+i];mono[i]=x/channels.length;bucket+=mono[i]*mono[i];if(++count>=step){overview.push(Math.sqrt(bucket/count));bucket=0;count=0;}}
-        r.process(mono.subarray(0,n),sr,(start+n)/sr);if(Math.floor(start/sr/4)!==Math.floor((start+n)/sr/4)){const m=r.result();estimates.push({...m,time:(start+n)/sr});if(m.lowEnergy)segments.push({time:(start+n)/sr,kind:'niža energija'});}
+        r.process(mono.subarray(0,n),sr,(start+n)/sr);if(Math.floor(start/sr/4)!==Math.floor((start+n)/sr/4)){const m=r.result();estimates.push({...m,analysis:true,time:(start+n)/sr});if(m.lowEnergy)segments.push({time:(start+n)/sr,kind:'niža energija'});}
         if(start%(4096*24)===0){progress=(start+n)/b.length;info.textContent='Analiza celog fajla: '+Math.round(progress*100)+'%';draw();await new Promise(resolve=>setTimeout(resolve,0));}
       }
+      const final=r.result();if(!estimates.length||estimates.at(-1).time<b.duration-.1)estimates.push({...final,analysis:true,time:b.duration});
       const tempos=estimates.filter(x=>x.bpmConfidence>=.4&&x.bpm>0).map(x=>x.bpm).sort((a,b)=>a-b);const keyVotes=new Map();for(const x of estimates)if(x.keyIndex>=0&&x.keyConfidence>.2)keyVotes.set(x.key,(keyVotes.get(x.key)||0)+x.keyConfidence);
       summary={confidence:estimates.filter(x=>x.bpmConfidence>=.4&&x.bpm>0).reduce((a,b)=>a+b.bpmConfidence,0)/Math.max(1,tempos.length),duration:b.duration,bpm:tempos.length?tempos[Math.floor(tempos.length/2)]:0,key:[...keyVotes].sort((a,b)=>b[1]-a[1])[0]?.[0]||'',tempoRange:tempos.length?[tempos[0],tempos.at(-1)]:[],windows:estimates};progress=1;info.textContent='Cela pesma analizirana · '+(summary.bpm?summary.bpm.toFixed(1)+' BPM':'tempo nije utvrđen')+' · '+summary.key+'\nPromene energije su merene; nazivi strofa/refren nisu automatski određeni.';draw();
     }catch(e){error=e.message;info.textContent=error;}finally{analyzing=false;}}
@@ -20,3 +21,4 @@
   window.localAudio={decode,scratchBuffer,analyze,prepare,select,status:()=>({local:true,analyzing,progress,error,inputReady,current,overview,segments,summary}),base};
   v.addEventListener('loadedmetadata',()=>{if(!analyzing)info.textContent='Lokalni fajl · '+v.duration.toFixed(1)+' s · pripremljen';});v.addEventListener('timeupdate',draw);
 })();
+

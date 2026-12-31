@@ -16,11 +16,11 @@ public sealed class PerformanceForm : Form
     string notice="";long noticeUntil;
     public PerformanceForm(DjForm owner)
     {
-        this.owner=owner;Text="TwoTabDJ — Performans i plan prelaza";Size=new Size(970,650);MinimumSize=new Size(860,650);
+        this.owner=owner;Text="TwoTabDJ — Performans i plan prelaza";Size=new Size(970,740);MinimumSize=new Size(860,740);
         StartPosition=FormStartPosition.CenterParent;BackColor=Color.FromArgb(16,20,28);ForeColor=Color.White;Font=new Font("Segoe UI",9);
         var root=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=2,Padding=new Padding(12)};
         root.ColumnStyles.Add(new(SizeType.Percent,50));root.ColumnStyles.Add(new(SizeType.Percent,50));
-        root.RowStyles.Add(new(SizeType.Percent,100));root.RowStyles.Add(new(SizeType.Absolute,140));
+        root.RowStyles.Add(new(SizeType.Percent,100));root.RowStyles.Add(new(SizeType.Absolute,210));
         for(int i=0;i<2;i++)root.Controls.Add(Deck(i),i,0);
         root.Controls.Add(plans,0,1);root.SetColumnSpan(plans,2);Controls.Add(root);
         refresh.Tick+=(_,_)=>Draw();Shown+=(_,_)=>{Draw();refresh.Start();};FormClosed+=(_,_)=>refresh.Dispose();
@@ -88,3 +88,4 @@ public sealed class PerformanceForm : Form
         updating=false;
     }
 }
+

@@ -105,7 +105,7 @@
         e.outputBuffer.getChannelData(0).fill(0);
         if(v.paused||v.seeking||v.readyState<3||ad())return;
         const t=v.currentTime;
-        if(lastMediaTime>=0&&(t<lastMediaTime-.15||t-lastMediaTime>.6)){rhythm.levels=[];rhythm.times=[];rhythm.bpm=0;rhythm.bpmConfidence=0;}
+        if(lastMediaTime>=0&&(t<lastMediaTime-.15||t-lastMediaTime>.6)){rhythm=new RhythmAnalyzer();}
         rebaseRate(v.playbackRate);
         lastMediaTime=t;const samples=e.inputBuffer.getChannelData(0);lastPeak=0;for(const x of samples)lastPeak=Math.max(lastPeak,Math.abs(x));rhythm.process(samples,e.inputBuffer.sampleRate,t/v.playbackRate);
       };
@@ -119,16 +119,16 @@
     const isAd=ad();
     if(isAd!==wasAd){disconnect();retryAt=0;if(isAd)rhythm=new RhythmAnalyzer();wasAd=isAd;}
     apply();capture(v);studio.tick();const measures=rhythm.result();
-    measures.bpm/=v.playbackRate;measures.beatOrigin*=v.playbackRate;measures.accentOrigin*=v.playbackRate;if(measures.boundaryTime>=0)measures.boundaryTime*=v.playbackRate;
+    measures.analysisStart*=v.playbackRate;measures.analysisEnd*=v.playbackRate;measures.bpm/=v.playbackRate;measures.beatOrigin*=v.playbackRate;measures.accentOrigin*=v.playbackRate;if(measures.boundaryTime>=0)measures.boundaryTime*=v.playbackRate;
     let fxRms=0,outputPeak=v.paused||v.muted?0:lastPeak*v.volume;if(fxActive&&fx){const data=new Float32Array(512);fx.meter.getFloatTimeDomainData(data);fxRms=Math.sqrt(data.reduce((a,b)=>a+b*b,0)/512);outputPeak=data.reduce((a,b)=>Math.max(a,Math.abs(b)),0);}
-    const full=window.localAudio?.status();
+    const localStatus=window.localAudio?.status();const full=localStatus?.current==='original'?localStatus:null;
     if(full?.summary?.bpm&&measures.bpm===0){measures.bpm=full.summary.bpm;measures.bpmConfidence=full.summary.confidence;}
     const levels=rhythm.levels;const wave=[];for(let i=Math.max(0,levels.length-600);i<levels.length;i+=4)wave.push(levels[i]);
     return{id,revision,pending,hasVideo:true,title:document.querySelector('h1.ytd-watch-metadata')?.textContent?.trim()||document.title,
       paused:v.paused,ended:v.ended,seeking:v.seeking,time:v.currentTime,duration:Number.isFinite(v.duration)?v.duration:0,ready:v.readyState,
       ad:ad(),error:v.error?.message||error,volume:managed?gain:v.volume,muted:fxActive?gain===0:v.muted,rate:v.playbackRate,controlled:managed,scheduled,scratching:!!scratchNode,scratchPending,scratchAt,loopStart,loopEnd,loopEnabled,loopCycles,fxWanted,fxActive,fxRms,outputPeak,echoWet,reverbWet,dryLevel,eq,wave,
       blockReason:v.readyState===0&&/sign in to confirm you.re not a bot/i.test(document.body?.innerText||'')?'YouTube requires sign-in to confirm you are not a bot':'',
-      local:!!window.localAudio,fullProgress:full?.progress||0,fullDuration:full?.summary?.duration||0,fullBpm:full?.summary?.bpm||0,fullKey:full?.summary?.key||'',fullWave:full?.overview||[],analysis:!!processor&&ctx?.state==='running',audioError,...measures};
+      local:!!window.localAudio,fullAnalyzing:full?.analyzing||false,fullAnalysisError:full?.error||'',fullProgress:full?.progress||0,fullDuration:full?.summary?.duration||0,fullBpm:full?.summary?.bpm||0,fullKey:full?.summary?.key||'',fullWave:full?.overview||[],fullWindows:full?.progress===1?full.summary.windows:[],analysis:!!processor&&ctx?.state==='running',audioError,...measures};
   }
   window.__twoTabDJ={state,studio,
     scratchStart(){audioError='';scratchBegin().catch(e=>audioError=e.message);return state();},
@@ -174,3 +174,4 @@
   setInterval(()=>{apply();const v=video();if(v)capture(v);studio.tick();},100);
   setInterval(()=>{const v=video();if(loopEnabled&&v&&!v.paused&&!v.seeking&&!ad()&&v.currentTime>=loopEnd-.012){v.currentTime=loopStart;loopCycles++;}},20);
 })();
+

@@ -45,6 +45,30 @@ static class PlannerTests
         a=S();b=S();b.RecentRms=.4;Check(TransitionPlanner.Choose(a,b).GainTrim<1,"A louder incoming segment is attenuated");
         a=S();b=S();a.KeyIndex=b.KeyIndex=0;a.KeyConfidence=b.KeyConfidence=.8;b.Duration=24;
         Check(TransitionPlanner.Choose(a,b).Seconds<=3.4,"A short incoming remainder cannot be overrun by a long blend");
+        a=S();b=S();b.Bpm=150;b.Time=2.17;b.AnalysisStart=0;b.AnalysisEnd=14;
+        var mix=TransitionPlanner.Choose(a,b);var window=TransitionWindowPlanner.Create(a,b,mix,b.Time,14);
+        Check(Math.Abs(window.Entry-2.4)<.001,"Incoming entry snaps forward to a measured beat inside analysed audio");
+        Check(window.Exit>170,"Partial streaming analysis does not invent a best future phrase after 16 beats");
+        double left=TransitionWindowPlanner.Remaining(window,a);a.Time+=2;
+        Check(Math.Abs(TransitionWindowPlanner.Remaining(window,a)-(left-2))<.001,"Countdown follows media position instead of wall time");
+        a.Rate=2;Check(Math.Abs(TransitionWindowPlanner.Remaining(window,a)-(left-2)/2)<.001,"Countdown accounts for playback speed");
+        b.AnalysisStart=10;var outside=TransitionWindowPlanner.Create(a,b,mix,2.17,14);
+        Check(outside.Entry==2.17,"An unanalysed incoming cue does not receive fabricated beat alignment");
+        b.AnalysisStart=0;outside=TransitionWindowPlanner.Create(a,b,mix,2.17,2.2);
+        Check(outside.Entry==2.17,"Entry selection cannot exceed measured coverage");
+        Check(TransitionWindowPlanner.Clock(61.1)=="01:02"&&TransitionWindowPlanner.Position(2.4)=="00:02.4","Countdown and marked positions use unambiguous separate formats");
+        a=S();b=S();a.Local=b.Local=true;a.FullProgress=b.FullProgress=1;a.FullDuration=b.FullDuration=180;
+        TrackSection Section(double t,double boundary,bool low,double density)=>new(){Time=t,AnalysisStart=Math.Max(0,t-30),AnalysisEnd=t,SampleSeconds=t,Bpm=120,BpmConfidence=.9,BeatOrigin=0,BeatConfidence=.9,TempoStability=.95,LowEnergy=low,BoundaryTime=boundary,Density=density,MidRatio=.2,BassRatio=.7,RecentRms=.05};
+        a.FullWindows=[Section(80,-1,false,.9),Section(124,120,true,.2),Section(176,-1,false,.9)];
+        b.Time=2;b.FullWindows=[Section(16,12,true,.2),Section(40,-1,false,.9),Section(180,-1,false,.9)];
+        window=TransitionWindowPlanner.Create(a,b,TransitionPlanner.Choose(a,b),2,14);
+        Check(window.Exit==120&&window.Entry==12,"Whole-file measurements compare candidate pairs and select actual low-energy exit and entry");
+        Check(window.Mix.BassSwap&&window.Mix.Sync,"Selected segment measurements determine executable bass exchange and tempo sync");
+        Check(window.Exit>a.Time&&window.Entry>=b.Time&&window.Exit+window.Mix.Seconds<a.Duration,"Both selected positions leave room for the entire transition");
+        var projected=TrackProfiles.At(b,12);Check(projected.BassRatio==.7&&projected.Id==b.Id&&projected.Ready==b.Ready,"Whole-file segment projection preserves actual transport identity and readiness");
+        b.Local=false;Check(!TrackProfiles.Complete(b),"Remote audio never inherits the complete-local-file label");
+        b.Ad=true;Check(!TransitionPlanner.Choose(a,b).Valid,"A planned transition remains invalid during an incoming ad");
         return checks;
     }
 }
+

@@ -16,6 +16,7 @@ static class FileSelfTest
             await ui.AnalyzeFile(0);await Wait(()=>f.Decks[0].State.FullProgress>=1&&f.Decks[0].State.FullDuration>40,"Full-file analysis reaches the end of the real decoded file",80);
             Check(f.Decks[0].State.Paused&&f.Decks[0].State.Time<.1,"Whole-file analysis never starts or seeks playback");
             Check(Math.Abs(f.Decks[0].State.FullBpm-120)<3&&f.Decks[0].State.FullWave.Length>500,"Whole-file overview and measured 120 BPM cover the calibration file");
+            Check(TrackProfiles.Complete(f.Decks[0].State)&&f.Decks[0].State.FullWindows.Length>8,"Whole-file segment measurements reach the native planning engine");
             await ui.TogglePlay(0);await Wait(()=>f.Decks[0].State.Analysis&&f.Decks[0].State.Time>1,"Local file participates in existing live capture/analysis");
             await ui.Seek(0,8);await Task.Delay(300);await ui.BeginScratch(0);await Wait(()=>f.Decks[0].State.Scratching,"Scratch creates a real AudioWorklet playback path");
             double at=f.Decks[0].State.ScratchAt;await ui.ScratchRate(0,-1);await Wait(()=>f.Decks[0].State.ScratchAt<at-.4,"Negative scratch rate moves the actual PCM playhead backwards");
@@ -49,3 +50,4 @@ static class FileSelfTest
         }
     }
 }
+

@@ -38,6 +38,7 @@ public sealed class DeckUi
     public Button Play=new(),Cue=new(),SetCue=new(),Loop=new(),Sync=new(),ResetEq=new();
     public Button[] Hot=new Button[4];
     public WaveView Wave=new();
+    public PlanTimeline Timeline=new();
     public string Id="";
     public bool DragSeek;
 }
@@ -97,14 +98,14 @@ public sealed class DjForm : Form
     public DjForm()
     {
         Recorder=new MixRecorder(this);
-        Text="TwoTabDJ Studio — 0.9.0";BackColor=Color.FromArgb(16,20,28);ForeColor=Ink;Font=new Font("Segoe UI",9);
+        Text="TwoTabDJ Studio — 0.9.1";BackColor=Color.FromArgb(16,20,28);ForeColor=Ink;Font=new Font("Segoe UI",9);
         AutoScaleMode=AutoScaleMode.Dpi;MinimumSize=new Size(980,690);
         Size=new Size(Math.Min(1180,Screen.PrimaryScreen!.WorkingArea.Width),Math.Min(800,Screen.PrimaryScreen.WorkingArea.Height));
         StartPosition=FormStartPosition.CenterScreen;
         cueFile=Path.Combine(Program.TestMode?Program.TestPath:Program.Data,"dj-cues.json");
         try{cues=JsonSerializer.Deserialize<Dictionary<string,CueBank>>(File.ReadAllText(cueFile))??new();}catch{cues=new();}
         var root=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=4,Padding=new Padding(14)};
-        root.RowStyles.Add(new(SizeType.Absolute,55));root.RowStyles.Add(new(SizeType.Percent,100));root.RowStyles.Add(new(SizeType.Absolute,88));root.RowStyles.Add(new(SizeType.Absolute,30));
+        root.RowStyles.Add(new(SizeType.Absolute,55));root.RowStyles.Add(new(SizeType.Percent,100));root.RowStyles.Add(new(SizeType.Absolute,88));root.RowStyles.Add(new(SizeType.Absolute,82));
         var top=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=7};top.ColumnStyles.Add(new(SizeType.Percent,100));foreach(int w in new[]{105,100,105,105,110,75})top.ColumnStyles.Add(new(SizeType.Absolute,w));
         top.Controls.Add(new Label{Text="TwoTabDJ  /  STUDIO",Font=new Font("Segoe UI",17,FontStyle.Bold),Dock=DockStyle.Fill},0,0);
         Style(AutoButton,"AUTO DJ ↗");AutoButton.Enabled=false;AutoButton.Click+=(_,_)=>ShowAuto();top.Controls.Add(AutoButton,1,0);
@@ -152,7 +153,7 @@ public sealed class DjForm : Form
         search.Controls.Add(u.Search,0,0);search.Controls.Add(Button("Traži",async()=>await Search(i)),1,0);search.Controls.Add(Button("Kartica",async()=>{if(Engine.Decks[i].Page!=null)await Engine.Decks[i].Page!.Focus();}),2,0);
         u.Search.KeyDown+=async(_,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;await Act(()=>Search(i));}};p.Controls.Add(search,0,1);
         u.Info.Dock=DockStyle.Fill;u.Info.AutoEllipsis=true;p.Controls.Add(u.Info,0,2);
-        u.Wave.Accent=accent;p.Controls.Add(u.Wave,0,3);u.Clock.Dock=DockStyle.Fill;p.Controls.Add(u.Clock,0,4);
+        u.Wave.Accent=accent;u.Timeline.Accent=accent;var visual=new Panel{Dock=DockStyle.Fill};visual.Controls.Add(u.Wave);visual.Controls.Add(u.Timeline);p.Controls.Add(visual,0,3);u.Clock.Dock=DockStyle.Fill;p.Controls.Add(u.Clock,0,4);
         Slider(u.Seek,0,10000,0);u.Seek.MouseDown+=(_,_)=>u.DragSeek=true;u.Seek.MouseUp+=async(_,_)=>{u.DragSeek=false;await Act(()=>Seek(i,Engine.Decks[i].State.Duration*u.Seek.Value/10000));};u.Seek.KeyUp+=async(_,_)=>await Act(()=>Seek(i,Engine.Decks[i].State.Duration*u.Seek.Value/10000));p.Controls.Add(u.Seek,0,5);
         Style(u.Play,"▶ PLAY");u.Play.BackColor=Color.FromArgb(23,94,82);u.Play.Click+=async(_,_)=>await Act(()=>TogglePlay(i));
         Style(u.Cue,"CUE");u.Cue.Click+=async(_,_)=>await Act(()=>RecallCue(i));Style(u.SetCue,"U PAMTI CUE");u.SetCue.Text="Zapamti CUE";u.SetCue.Click+=async(_,_)=>await Act(()=>SetCue(i));
@@ -266,6 +267,8 @@ public sealed class DjForm : Form
             u.Clock.Text=$"{Time(s.Time)}  /  {Time(s.Duration)}    ·    Preostalo {Time(s.Duration-s.Time)}    ·    {(s.FullDuration>0?"ceo lokalni fajl":"poslednjih 6 s zvuka")}";
             if(!u.DragSeek)u.Seek.Value=(int)Math.Clamp(s.Duration>0?s.Time/s.Duration*10000:0,0,10000);
             u.Play.Text=s.Paused?"▶ PLAY":"Ⅱ PAUZA";u.Tempo.Value=(int)Math.Clamp(Math.Round((s.Rate-1)*100),-50,100);u.TempoText.Text=$"TEMPO {(s.Rate-1)*100:+0.0;-0.0;0.0}%";
+            u.Timeline.Visible=Engine.Auto||TrackProfiles.Complete(s);u.Wave.Visible=!u.Timeline.Visible;
+            u.Timeline.State=Engine.Auto&&i!=Engine.Active?MainForm.ProfileAtCue(Engine.Decks[i]):s;u.Timeline.Marker=Engine.Auto&&Engine.Scheduled!=null?(i==Engine.Active?Engine.Scheduled.Exit:Engine.Scheduled.Entry):null;u.Timeline.MarkerName=i==Engine.Active?"IZLAZ":"ULAZ";u.Timeline.Invalidate();
             u.Wave.Samples=s.FullDuration>0?s.FullWave:s.Wave;u.Wave.Invalidate();u.FxText.Text=s.FxActive?"EQ uključen":(u.Low.Value!=0||u.Mid.Value!=0||u.High.Value!=0||u.Filter.Value!=0?"EQ čeka zvuk":"EQ isključen");
             var b=Bank(i);for(int k=0;k<4;k++){u.Hot[k].Text=b.Hot[k].HasValue?$"{k+1} · {Time(b.Hot[k]!.Value)}":"HOT "+(k+1);u.Hot[k].ForeColor=b.Hot[k].HasValue?u.Wave.Accent:Ink;}
             u.LoopText.Text=$"{Time(b.In)} — {Time(b.Out)}";u.Loop.BackColor=s.LoopEnabled?Color.FromArgb(23,112,91):Color.FromArgb(36,44,59);
@@ -273,7 +276,8 @@ public sealed class DjForm : Form
         bool canArm=Engine.CanArm(out var armReason);AutoButton.Enabled=Engine.Auto||canArm;
         AutoButton.Text=Engine.Auto?"AUTO DJ • ON ↗":"AUTO DJ ↗";
         mixLabel.Text=$"A  ◀    CROSSFADE    ▶  B       Izlaz A {Engine.Decks[0].State.Volume:P0}  /  B {Engine.Decks[1].State.Volume:P0}";
-        status.Text=Engine.Auto?"AUTO DJ · "+(Engine.Plan?.Name??Engine.Stage)+" · bez vremenskog limita · ručna komanda preuzima kontrolu":("AUTO DJ: "+armReason+(LastAction.Length>0?" · "+LastAction:""));
+        status.Text=Engine.Auto?Engine.PlanSummary:("AUTO DJ: "+armReason+(LastAction.Length>0?" · "+LastAction:""));
         updating=false;
     }
 }
+
