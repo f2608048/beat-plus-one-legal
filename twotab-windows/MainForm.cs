@@ -210,7 +210,7 @@ public sealed class MainForm : Form
     MediaState? syncA,syncB;
     public TransitionPlan? Plan;
     public TransitionWindow? Scheduled {get;private set;}
-    string scheduledKey="";double scheduledCue,lastMediaTime;long lastMediaAt;
+    string scheduledKey="";double scheduledCue,scheduledRate=1,lastMediaTime;long lastMediaAt;
     public string PlanSummary => AutoStatus();
     public string PlanDetails=>Plan==null?"":TransitionPlanner.Describe(Plan);
     public double? SecondsToTransition=>Auto&&Stage=="idle"&&Scheduled!=null&&Active>=0&&!Decks[Active].State.Paused&&Decks[Active].State.Usable&&Decks[Active].State.Ready>=3&&Ready(1-Active)?TransitionWindowPlanner.Remaining(Scheduled,Decks[Active].State):null;
@@ -559,10 +559,11 @@ public sealed class MainForm : Form
                             else
                             {
                                 bool jumped=lastMediaAt>0&&Math.Abs(a.State.Time-lastMediaTime-(Now-lastMediaAt)/1000d*a.State.Rate)>1.5;
-                                if(Scheduled==null||scheduledKey!=b.Key||Math.Abs(scheduledCue-b.State.Time)>.2||jumped)
+                                if(Scheduled==null||scheduledKey!=b.Key||Math.Abs(scheduledCue-b.State.Time)>.2||Math.Abs(scheduledRate-a.State.Rate)>.004||jumped)
                                 {
+                                    Plan=TransitionPlanner.Choose(a.State,ProfileAtCue(b));
                                     Scheduled=TransitionWindowPlanner.Create(a.State,ProfileAtCue(b),Plan,b.State.Time,b.Profile?.AnalysisEnd??b.State.AnalysisEnd);
-                                    scheduledKey=b.Key;scheduledCue=b.State.Time;Plan=Scheduled.Mix;
+                                    scheduledKey=b.Key;scheduledCue=b.State.Time;scheduledRate=a.State.Rate;Plan=Scheduled.Mix;
                                 }
                                 
                                 // A newly measured energy drop may advance the plan, with a visible lead-in.
