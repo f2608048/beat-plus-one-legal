@@ -100,8 +100,8 @@
       stream=v.captureStream();if(!stream.getAudioTracks().length)throw Error('Nema dostupnog audio toka');
       sourceVideo=v;ctx=new AudioContext();captureInput=ctx.createMediaStreamSource(stream);source=ctx.createGain();captureInput.connect(source);
       // Independent read-only copy. Its output is silence; the original video audio is untouched.
-      // A 512-frame analysis block bounds capture clock quantization to about 11 ms.
-      // Larger 2048-frame blocks produced a repeatable one-block phase bias across decks.
+      // A 512-frame analysis block lasts about 11 ms rather than 46 ms.
+      // Shorter read-only blocks reduce one source of phase measurement quantization.
       processor=ctx.createScriptProcessor(512,1,1);
       processor.onaudioprocess=e=>{
         e.outputBuffer.getChannelData(0).fill(0);
@@ -128,7 +128,7 @@
     if(full?.summary?.bpm&&measures.bpm===0){measures.bpm=full.summary.bpm;measures.bpmConfidence=full.summary.confidence;}
     const levels=rhythm.levels;const wave=[];for(let i=Math.max(0,levels.length-600);i<levels.length;i+=4)wave.push(levels[i]);
     return{id,revision,pending,hasVideo:true,title:document.querySelector('h1.ytd-watch-metadata')?.textContent?.trim()||document.title,
-      paused:v.paused,ended:v.ended,seeking:v.seeking,time:v.currentTime,duration:Number.isFinite(v.duration)?v.duration:0,ready:v.readyState,
+      sampledAt:performance.timeOrigin+performance.now(),paused:v.paused,ended:v.ended,seeking:v.seeking,time:v.currentTime,duration:Number.isFinite(v.duration)?v.duration:0,ready:v.readyState,
       ad:ad(),error:v.error?.message||error,volume:managed?gain:v.volume,muted:fxActive?gain===0:v.muted,rate:v.playbackRate,controlled:managed,scheduled,scratching:!!scratchNode,scratchPending,scratchAt,loopStart,loopEnd,loopEnabled,loopCycles,fxWanted,fxActive,fxRms,outputPeak,echoWet,reverbWet,dryLevel,eq,wave,
       blockReason:v.readyState===0&&/sign in to confirm you.re not a bot/i.test(document.body?.innerText||'')?'YouTube requires sign-in to confirm you are not a bot':'',
       remixBusy:remix?.busy||false,remixKind:remix?.kind||'original',remixError:remix?.error||'',pitchSemitones:remix?.semitones||0,local:!!window.localAudio,fullAnalyzing:full?.analyzing||false,fullAnalysisError:full?.error||'',fullProgress:full?.progress||0,fullDuration:full?.summary?.duration||0,fullBpm:full?.summary?.bpm||0,fullKey:full?.summary?.key||'',fullWave:full?.overview||[],fullWindows:full?.progress===1?full.summary.windows:[],analysisBlockMs:processor&&ctx?processor.bufferSize/ctx.sampleRate*1000:0,analysis:!!processor&&ctx?.state==='running',audioError,...measures};

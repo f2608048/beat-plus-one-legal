@@ -79,6 +79,11 @@ static class PlannerTests
         Check(queue.Next(["abcdefghijk"],a)==null,"Active/prepared tracks cannot be loaded twice");
         string persisted=Path.Combine(Program.TestPath,"queue-unit.json");queue.Enabled=true;queue.Save(persisted);var restored=DjQueue.Load(persisted);
         Check(!restored.Enabled&&restored.Tracks[1].Played&&restored.Rise,"Restart preserves queue history but never arms autopilot by itself");
+        a=S();b=S();a.Time=1;a.SampledAt=1000;b.Time=1.04;b.SampledAt=1040;
+        MediaClock.Align(a,b);Check(Math.Abs(a.Time-b.Time)<.00001&&a.RawTime==1&&a.ReadSkewMs==40,"Sequential browser reads align to a shared timestamp without inventing beat offsets");
+        a=S();b=S();a.Paused=true;a.Time=1;a.SampledAt=1000;b.SampledAt=1040;MediaClock.Align(a,b);Check(a.Time==1,"Paused cues are never extrapolated");
+        a=S();b=S();a.Time=1;a.SampledAt=1000;b.SampledAt=1500;MediaClock.Align(a,b);Check(a.Time==1,"Stale snapshots are not projected into unknown playback");
+        a=S();b=S();a.Time=1;a.Rate=2;a.SampledAt=1000;b.Time=1.04;b.SampledAt=1020;MediaClock.Align(a,b);Check(Math.Abs(a.Time-b.Time)<.00001,"Shared media clock respects each deck playback rate");
         return checks;
     }
 }

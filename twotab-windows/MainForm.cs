@@ -46,6 +46,9 @@ public sealed class MediaState
     public bool Ad { get; set; }
     public int Ready { get; set; }
     public int Revision { get; set; }
+    public double SampledAt {get;set;}
+    public double RawTime {get;set;}
+    public double ReadSkewMs {get;set;}
     public double Time { get; set; }
     public double Duration { get; set; }
     public double Volume { get; set; }
@@ -461,6 +464,7 @@ public sealed class MainForm : Form
             if(d.State.Paused&&d.State.Usable&&!d.Navigating){if(d.PauseSince==0)d.PauseSince=Now;}else d.PauseSince=0;
             if(d.State.Audible)d.AudioTicks++;
         }
+        MediaClock.Align(Decks.Select(d=>d.State).ToArray());
     }
     public bool CanArm(out string reason)
     {
@@ -593,7 +597,7 @@ public sealed class MainForm : Form
                 CalibrationPhaseErrors.Add(Math.Abs(Mod(Decks[0].State.Time-Decks[1].State.Time+.25,.5)-.25)*1000);
             if(Program.TestMode&&Now-lastEvidence>350)
             {
-                lastEvidence=Now;Evidence.Add(new{ms=Now,Auto,active=Active,Stage,Completed,PhaseErrorMs,scheduled=Scheduled,countdown=SecondsToTransition,decks=Decks.Select(d=>new{d.State.Id,d.State.Time,d.State.Paused,d.State.Volume,d.State.Muted,d.State.Ad,d.State.Bpm,d.State.BeatOrigin,d.State.BeatConfidence,d.State.AnalysisBlockMs,d.State.Key,d.State.SampleSeconds}).ToArray()});
+                lastEvidence=Now;Evidence.Add(new{ms=Now,Auto,active=Active,Stage,Completed,PhaseErrorMs,scheduled=Scheduled,countdown=SecondsToTransition,decks=Decks.Select(d=>new{d.State.Id,d.State.Time,d.State.RawTime,d.State.SampledAt,d.State.ReadSkewMs,d.State.Paused,d.State.Volume,d.State.Muted,d.State.Ad,d.State.Bpm,d.State.BeatOrigin,d.State.BeatConfidence,d.State.AnalysisBlockMs,d.State.Key,d.State.SampleSeconds}).ToArray()});
             }
         }
         catch(Exception e)
