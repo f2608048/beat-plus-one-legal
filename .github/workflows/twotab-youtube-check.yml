@@ -1,0 +1,41 @@
+name: Verify released EXE against actual YouTube
+on:
+  push:
+    branches: [twotab-dj-windows-build]
+    paths: ['.github/workflows/twotab-youtube-check.yml']
+permissions:
+  contents: read
+jobs:
+  youtube:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - name: Prepare Windows audio
+        shell: pwsh
+        run: Start-Service Audiosrv
+      - name: Fetch exact previously tested executable
+        shell: pwsh
+        run: |
+          Invoke-WebRequest 'https://github.com/f2608048/beat-plus-one-legal/releases/download/twotab-dj-0.9.0/TwoTabDJ-0.9.0.exe' -OutFile TwoTabDJ.exe
+          $digest = (Get-FileHash TwoTabDJ.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($digest -ne 'f1d25de08c946771257eeee74a40494147f8cb27597e65d144b8df9ed0f22c4b') { throw 'Executable hash mismatch' }
+      - name: Two real YouTube tabs and explicit Start
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory evidence -Force
+          $out = Join-Path $PWD 'evidence'
+          $p = Start-Process ./TwoTabDJ.exe -ArgumentList @('--self-test', $out) -PassThru
+          if (-not $p.WaitForExit(480000)) { $p.Kill(); throw 'YouTube verification timed out' }
+          Get-Content evidence/result.json -ErrorAction SilentlyContinue
+          Get-Content evidence/startup-error.txt -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw 'Actual YouTube verification failed' }
+      - name: Preserve actual outcome
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TwoTabDJ-real-YouTube-result
+          path: |
+            evidence/*.json
+            evidence/*.txt
+            evidence/*.png
+          retention-days: 7
